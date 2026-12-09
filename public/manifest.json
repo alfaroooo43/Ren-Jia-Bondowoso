@@ -1,0 +1,15 @@
+{
+  "name": "Ren Jia Order",
+  "short_name": "Ren Jia",
+  "theme_color": "#7A1315",
+  "background_color": "#7A1315",
+  "display": "standalone",
+  "start_url": "/",
+  "icons": [
+    {
+      "src": "/images/logo-rj.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
