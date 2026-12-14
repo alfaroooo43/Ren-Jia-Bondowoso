@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 const siteTitle = "Ren Jia Order • Bondowoso";
-const siteDescription = "Pesan Xiaolongbao Ayam Kukus Segar (Original & Pedas) dan Chili Oil spesial Ren Jia Bondowoso. Hangat langsung dari kukusan, siap antar atau ambil di tempat!";
+const siteDescription = "Pesan Xiaolongbao Ayam Kukus Segar (Original & Pedas) dan Chili Oil Ekstra spesial Ren Jia Bondowoso. Hangat langsung dari kukusan, siap diambil di outlet!";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")),

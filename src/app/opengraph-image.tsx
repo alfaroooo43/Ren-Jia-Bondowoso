@@ -21,7 +21,7 @@ export default function OpenGraphImage() {
           Ren Jia Order
         </div>
         <div style={{ marginTop: 20, color: "#D4AF37", fontSize: 28, fontWeight: 700, lineHeight: 1.25 }}>
-          Xiaolongbao Ayam Kukus Segar &amp; Chili Oil Spesial
+          Xiaolongbao Ayam Kukus Segar &amp; Chili Oil Ekstra Spesial
         </div>
         <div style={{ marginTop: 18, color: "rgba(250,247,242,0.9)", fontSize: 22, lineHeight: 1.45 }}>
           Kulit tipis lembut dengan kaldu gurih hangat • Original, Pedas &amp; Paket Bundling Hemat

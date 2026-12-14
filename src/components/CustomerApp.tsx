@@ -5,26 +5,31 @@ import { AnimatePresence, motion, useMotionValue, useTransform } from "framer-mo
 import confetti from "canvas-confetti";
 import {
   ArrowLeft, Bell, Check, ChevronDown, ChevronRight, CircleHelp, Clock3, Copy, CreditCard, Flame,
-  Gift, Home, MapPin, Menu as MenuIcon, MessageCircle, Minus, Plus, Search, ShoppingBag,
-  ShoppingCart, Star, UserRound, X,
+  Gift, Home, Menu as MenuIcon, MessageCircle, Minus, Pencil, Plus, Search, ShoppingBag,
+  ShoppingCart, Star, Trash2, UserRound, X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import * as React from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   calculateOrderPricing, catalogItems, formatRupiah, type MenuCategory, type MenuItem, type PriceBreakdown, type ProductReview,
 } from "@/data/menuData";
 import {
-  attachStorageSync, generateRenJiaReply, getAvailableStock, getCartAvailableStock, useRenJiaStore, type BankName, type CustomerOrder, type GeoPoint,
-  type CustomerReview, type NewConnectedPayment, type PaymentMethod, type SavedAddress, type UserSession, type WalletName,
+  attachStorageSync, DAILY_STOCK_LIMIT, generateRenJiaReply, getAvailableStock, getCartAvailableStock, useRenJiaStore, type BankName, type CustomerOrder,
+  type CustomerReview, type NewConnectedPayment, type PaymentMethod, type UserSession, type WalletName,
 } from "@/store/useRenJiaStore";
-import MapPinPicker, { BONDOWOSO_CENTER, distanceInKilometers } from "@/components/MapPinPicker";
 import TrackingIllustration from "@/components/TrackingIllustration";
 import SplashScreen from "@/components/SplashScreen";
-import MenuProductImage from "@/components/MenuProductImage";
+import ProductVisual from "@/components/ProductVisual";
 
-type Screen = "auth" | "home" | "menu" | "cart" | "checkout" | "success" | "tracking" | "account" | "addresses" | "payments" | "reviews" | "help" | "review";
+type Screen = "auth" | "home" | "menu" | "cart" | "checkout" | "success" | "tracking" | "account" | "payments" | "reviews" | "help" | "review";
 const categories: MenuCategory[] = ["Semua", "Xiaolongbao", "Pelengkap", "Paket Bundling"];
 const walletProviders: WalletName[] = ["ShopeePay", "DANA", "GoPay", "LinkAja", "OVO"];
 const bankProviders: BankName[] = ["BCA", "BRI", "BNI", "Mandiri"];
+const homeBanners = [
+  { eyebrow: "SIGNATURE FRESH STEAMED", title: "Xiaolongbao Ayam Original", description: "Hangat Langsung dari Kukusan", image: "/images/xlb-ayam-original-photo.png", alt: "Lima Xiaolongbao ayam original di kukusan bambu" },
+  { eyebrow: "COMING SOON", title: "Xiaolongbao Ayam Pedas", description: "Segera Hadir di Bondowoso!", image: "/images/xlb-pedas-photo.png", alt: "Lima Xiaolongbao ayam pedas di kukusan bambu" },
+  { eyebrow: "PAKET HEMAT KELUARGA", title: "Paket 3 Sekeluarga & Paket Hemat 5 Porsi", description: "Diskon s/d 12%", image: "/images/bundle-family-3-photo.png", alt: "Tiga paket kukusan Xiaolongbao untuk keluarga" },
+];
 const productGridVariants = {
   hidden: {},
   visible: { transition: { staggerChildren: .08, delayChildren: .1 } },
@@ -33,10 +38,72 @@ const productCardVariants = {
   hidden: { opacity: 0, y: 18 },
   visible: { opacity: 1, y: 0, transition: { duration: .28 } },
 };
+const staggeredOptions = {
+  hidden: {},
+  visible: { transition: { staggerChildren: .12 } },
+};
+const staggeredOption = {
+  hidden: { opacity: 0, y: 12 },
+  visible: { opacity: 1, y: 0, transition: { duration: .3 } },
+};
 const paymentColors: Record<WalletName | BankName, string> = {
   ShopeePay: "#EE4D2D", DANA: "#118EEA", GoPay: "#00AED6", LinkAja: "#E11B22", OVO: "#4C3494",
   BCA: "#1768AC", BRI: "#00529C", BNI: "#F15A22", Mandiri: "#003D79",
 };
+
+function HeroBanner({ onExploreMenu }: { onExploreMenu: () => void }) {
+  const [currentSlide, setCurrentSlide] = useState(0);
+  const pointerStart = useRef<number | null>(null);
+  const banner = homeBanners[currentSlide];
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setCurrentSlide((index) => (index + 1) % homeBanners.length);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  function finishSwipe(clientX: number) {
+    if (pointerStart.current === null) return;
+    const distance = clientX - pointerStart.current;
+    pointerStart.current = null;
+    if (Math.abs(distance) < 40) return;
+    setCurrentSlide((index) => (index + (distance < 0 ? 1 : -1) + homeBanners.length) % homeBanners.length);
+  }
+
+  return (
+    <div className="relative mb-5">
+      <div
+        role="region"
+        aria-label={`Banner ${currentSlide + 1} dari ${homeBanners.length}: ${banner.title}. Geser untuk mengganti banner.`}
+        onMouseDown={(event) => { pointerStart.current = event.clientX; }}
+        onMouseUp={(event) => finishSwipe(event.clientX)}
+        onTouchStart={(event) => { pointerStart.current = event.touches[0]?.clientX ?? null; }}
+        onTouchEnd={(event) => finishSwipe(event.changedTouches[0]?.clientX ?? 0)}
+        className="relative h-[220px] w-full touch-pan-y overflow-hidden rounded-[20px] border border-gold bg-[#7A1315] text-white shadow-soft md:h-[280px]"
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={currentSlide} initial={{ x: 28, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -28, opacity: 0 }} transition={{ duration: .45, ease: "easeInOut" }} className="absolute inset-0">
+            <Image src={banner.image} alt={banner.alt} fill priority={currentSlide === 0} draggable={false} className="object-cover object-left" />
+            <div className="absolute inset-0 bg-gradient-to-l from-[#7A1315] via-[#7A1315]/92 to-transparent" />
+            <div className="relative z-10 ml-auto flex h-full max-w-[62%] flex-col justify-center px-4 pb-6 text-right md:max-w-[58%] md:px-10 md:pb-3">
+              <span className="ml-auto w-fit rounded-full bg-gold px-3 py-1.5 text-[9px] font-extrabold tracking-wide text-maroon md:text-xs">{banner.eyebrow}</span>
+              <p className="mt-3 font-serif text-[19px] font-bold leading-tight md:mt-5 md:text-4xl">{banner.title}</p>
+              <p className="mt-2 text-[10px] text-white/85 md:mt-3 md:text-base">{banner.description}</p>
+              <button type="button" onClick={onExploreMenu} className="ml-auto mt-3 inline-flex items-center gap-1 text-[10px] font-bold text-gold md:mt-6 md:text-sm">Jelajahi menu <ChevronRight size={16} /></button>
+            </div>
+            <div className="steam absolute right-8 top-4 h-8 w-4 rounded-full border-l-2 border-white/25" /><div className="steam absolute right-14 top-2 h-8 w-4 rounded-full border-l-2 border-white/25" />
+          </motion.div>
+        </AnimatePresence>
+        <div className="absolute bottom-3 right-4 z-10 flex items-center gap-1.5 rounded-full bg-black/25 px-2 py-1.5">
+          {homeBanners.map((item, index) => <button type="button" key={item.title} aria-label={`Pilih banner ${index + 1}`} aria-current={currentSlide === index ? "true" : undefined} onClick={() => setCurrentSlide(index)} className={`h-2.5 rounded-full transition-all ${currentSlide === index ? "w-5 bg-gold" : "w-2.5 bg-white/70"}`} />)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const MemoizedHeroBanner = React.memo(HeroBanner);
 function PaymentBrandBadge({ brand, compact = false }: { brand: WalletName | BankName; compact?: boolean }) {
   const isBank = bankProviders.includes(brand as BankName);
   const marks: Record<WalletName | BankName, string> = {
@@ -114,6 +181,58 @@ function ProductReviewsSection({ item, customerReviews }: { item: MenuItem; cust
   );
 }
 
+type ProductDetailModalProps = {
+  product: MenuItem;
+  quantity: number;
+  note: string;
+  customerReviews: CustomerReview[];
+  onQuantityChange: (quantity: number) => void;
+  onNoteChange: (note: string) => void;
+  onClose: () => void;
+  onAdd: (product: MenuItem, quantity: number, note: string, buyNow: boolean) => void;
+};
+
+const ProductDetailModal = React.memo(function ProductDetailModal({
+  product,
+  quantity,
+  note,
+  customerReviews,
+  onQuantityChange,
+  onNoteChange,
+  onClose,
+  onAdd,
+}: ProductDetailModalProps) {
+  const cartQuantity = useRenJiaStore((state) => state.cart[product.id] ?? 0);
+  const rawStock = useRenJiaStore((state) => state.stock[product.id] ?? 0);
+  const addableStock = getAvailableStock({ [product.id]: rawStock }, product.id);
+  const availableStock = cartQuantity + addableStock;
+  const outOfStock = availableStock === 0;
+  const disabled = product.isComingSoon || outOfStock || quantity > addableStock;
+
+  return (
+    <AnimatePresence>
+      <motion.div key="product-detail-overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 lg:items-center lg:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+        <motion.section role="dialog" aria-modal="true" aria-labelledby="product-detail-title" onClick={(event) => event.stopPropagation()} initial={{ y: 80, opacity: 0, scale: .97 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 70, opacity: 0, scale: .98 }} transition={{ type: "spring", damping: 27, stiffness: 260 }} className="relative max-h-[92dvh] w-full max-w-4xl overflow-auto rounded-t-[28px] bg-card shadow-2xl lg:grid lg:grid-cols-2 lg:rounded-3xl">
+          <button type="button" aria-label="Tutup detail produk" onClick={onClose} className="absolute right-4 top-4 z-10 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-espresso shadow"><X size={19} /></button>
+          <div className="relative h-56 shrink-0 overflow-hidden lg:h-full lg:min-h-[560px]"><ProductVisual product={product} fit="contain" sizes="(max-width: 1023px) 100vw, 50vw" />{product.badge && <span className={`absolute bottom-4 left-4 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-extrabold ${product.category === "Paket Bundling" ? "border border-gold bg-gold text-maroon" : product.accent === "chili" ? "border border-[#f3b77b]/70 bg-[#9a4328] text-white" : "bg-gold text-maroon"}`}>{product.accent === "chili" && <Flame size={13} className="text-[#ffd08a]" />}{product.badge}</span>}</div>
+          <div className="p-5 sm:p-7 lg:flex lg:flex-col lg:justify-center lg:p-10">
+            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-maroon">{product.category}</p>
+            <h2 id="product-detail-title" className="mt-1 text-2xl font-extrabold text-espresso">{product.name}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted">{product.description}</p>
+            <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full border border-gold/60 bg-[#fff9e9] px-3 py-1.5 text-xs font-semibold text-maroon">{product.portion}</span><span className="rounded-full bg-[#f2ece4] px-3 py-1.5 text-xs text-muted">Dimasak saat dipesan</span></div>
+            <p className={`mt-2 text-xs font-extrabold ${outOfStock ? "text-maroon" : availableStock <= 2 ? "text-[#b34a18]" : "text-active"}`}>{product.isComingSoon ? "Segera Hadir" : outOfStock ? "Stok Habis" : availableStock <= 2 ? `Sisa ${availableStock} Porsi!` : `Tersedia ${availableStock}/${DAILY_STOCK_LIMIT} hari ini`}</p>
+            <div className="mt-4 rounded-xl bg-[#f7f1e8] p-3 text-xs leading-relaxed text-muted"><b className="text-espresso">Saran penyajian</b><p className="mt-1">{product.servingTip}</p></div>
+            <div className="mt-5 flex items-center justify-between"><span className="flex flex-col"><b className="text-lg font-extrabold text-maroon">{formatRupiah(product.price * quantity)}</b>{product.normalPrice !== undefined && <del className="text-xs text-muted">{formatRupiah(product.normalPrice * quantity)}</del>}</span><div className="flex items-center gap-3 rounded-full border border-[#eadfd1] bg-white p-1"><button type="button" aria-label="Kurangi jumlah produk" onClick={() => onQuantityChange(Math.max(1, quantity - 1))} className="grid h-8 w-8 place-items-center rounded-full text-maroon"><Minus size={15} /></button><span className="min-w-4 text-center text-sm font-bold">{quantity}</span><button type="button" aria-label="Tambah jumlah produk" disabled={addableStock === 0 || quantity >= addableStock} onClick={() => onQuantityChange(Math.min(addableStock, quantity + 1))} className="grid h-8 w-8 place-items-center rounded-full bg-maroon text-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={15} /></button></div></div>
+            <label className="mt-4 block text-xs font-semibold text-espresso">Catatan pesanan<input value={note} onChange={(event) => onNoteChange(event.target.value)} placeholder="Contoh: Chili Oil Ekstra dipisah" className="mt-1.5 h-11 w-full rounded-xl border border-[#e7d9ca] bg-white px-3 text-xs outline-none focus:border-gold" /></label>
+            <div className="mt-5 grid gap-2 sm:grid-cols-2"><motion.button type="button" disabled={disabled} whileHover={{ y: -2 }} whileTap={{ scale: .96 }} onClick={() => onAdd(product, quantity, note, false)} className="rounded-xl border border-maroon py-3 text-sm font-bold text-maroon disabled:cursor-not-allowed disabled:opacity-40">+ Tambah ke Keranjang</motion.button><motion.button type="button" disabled={disabled} whileHover={{ y: -2 }} whileTap={{ scale: .96 }} onClick={() => onAdd(product, quantity, note, true)} className="rounded-xl bg-maroon py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">Beli Sekarang</motion.button></div>
+            <ProductReviewsSection item={product} customerReviews={customerReviews} />
+          </div>
+        </motion.section>
+      </motion.div>
+    </AnimatePresence>
+  );
+});
+
 function StorageSync() {
   useEffect(() => attachStorageSync(), []);
   return null;
@@ -122,47 +241,84 @@ function StorageSync() {
 function QtyControl({ quantity, onChange, maxReached = false }: { quantity: number; onChange: (value: number) => void; maxReached?: boolean }) {
   return (
     <div onClick={(event) => event.stopPropagation()} className="flex items-center gap-3 rounded-full border border-[#eadfd1] bg-white px-2 py-1">
-      <button aria-label="Kurangi jumlah" className="grid h-7 w-7 place-items-center rounded-full text-maroon" onClick={() => onChange(quantity - 1)}><Minus size={14} /></button>
+      <button type="button" aria-label="Kurangi jumlah" className="grid h-7 w-7 place-items-center rounded-full text-maroon" onClick={(event) => { event.stopPropagation(); onChange(quantity - 1); }}><Minus size={14} /></button>
       <span className="min-w-3 text-center text-sm font-bold">{quantity}</span>
-      <button aria-label="Tambah jumlah" disabled={maxReached} className="grid h-7 w-7 place-items-center rounded-full bg-maroon text-white disabled:cursor-not-allowed disabled:opacity-40" onClick={() => onChange(quantity + 1)}><Plus size={14} /></button>
+      <button type="button" aria-label="Tambah jumlah" disabled={maxReached} className="grid h-7 w-7 place-items-center rounded-full bg-maroon text-white disabled:cursor-not-allowed disabled:opacity-40" onClick={(event) => { event.stopPropagation(); onChange(quantity + 1); }}><Plus size={14} /></button>
     </div>
   );
 }
+
+type ProductCardProps = {
+  item: MenuItem;
+  horizontal?: boolean;
+  customerReviews: CustomerReview[];
+  onOpen: (item: MenuItem) => void;
+  onAdded: () => void;
+};
+
+const ProductCard = React.memo(function ProductCard({ item, horizontal = false, customerReviews, onOpen, onAdded }: ProductCardProps) {
+  const quantity = useRenJiaStore((state) => state.cart[item.id] ?? 0);
+  const rawStock = useRenJiaStore((state) => state.stock[item.id] ?? 0);
+  const setQuantity = useRenJiaStore((state) => state.setQuantity);
+  const available = getAvailableStock({ [item.id]: rawStock }, item.id);
+  const cartLimit = available;
+  const outOfStock = !item.isComingSoon && available === 0;
+  const itemReviews = [
+    ...item.reviews,
+    ...customerReviews.filter((review) => review.productId === item.id),
+  ];
+  const average = itemReviews.reduce((sum, review) => sum + review.rating, 0) / itemReviews.length;
+
+  return (
+    <motion.article
+      role={item.isComingSoon ? undefined : "button"}
+      tabIndex={item.isComingSoon ? undefined : 0}
+      variants={productCardVariants}
+      whileHover={item.isComingSoon ? undefined : { y: -3 }}
+      whileTap={item.isComingSoon ? undefined : { scale: .96 }}
+      onClick={() => { if (!item.isComingSoon) onOpen(item); }}
+      onKeyDown={(event) => { if (!item.isComingSoon && event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) onOpen(item); }}
+      className={`overflow-hidden rounded-2xl border border-[#efe5d8] bg-card text-left shadow-[0_3px_14px_rgba(60,40,28,.045)] ${item.isComingSoon ? "cursor-not-allowed" : "cursor-pointer"} ${outOfStock ? "opacity-65" : ""} ${horizontal ? "flex min-h-[130px] md:flex-col" : ""}`}
+    >
+      <div className={`relative shrink-0 overflow-hidden ${horizontal ? "h-[130px] w-[128px] md:h-48 md:w-full" : "h-[150px] w-full"}`}>
+        <ProductVisual product={item} priority={item.id === "ayam-original"} sizes="(max-width: 430px) 45vw, (max-width: 1023px) 30vw, 25vw" className="transition-transform duration-300 md:hover:scale-105" />
+        {item.isComingSoon && <div className="absolute inset-0 grid place-items-center bg-[#FAF7F2]/90 p-3 text-center">
+          <div className="w-full max-w-[190px]">
+            <span className="inline-flex rounded-full border border-gold bg-maroon px-3 py-1 text-[9px] font-extrabold tracking-widest text-[#FAF7F2]">COMING SOON</span>
+            <div className="mt-3 space-y-2"><div className="mx-auto h-2 w-3/4 animate-pulse rounded-full bg-gold/60" /><div className="mx-auto h-2 w-1/2 animate-pulse rounded-full bg-[#7A1315]/20 [animation-delay:150ms]" /></div>
+            <p className="mt-2 text-[10px] font-bold text-maroon">Segera Hadir</p>
+          </div>
+        </div>}
+        {item.badge && <span className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] font-bold ${item.category === "Paket Bundling" ? "border border-gold bg-gold text-maroon" : item.accent === "chili" ? "border border-[#f3b77b]/70 bg-[#9a4328] text-white" : "bg-maroon text-white"}`}>{item.accent === "chili" && <Flame size={10} className="text-[#ffd08a]" />}{item.badge}</span>}
+        {!item.isComingSoon && !outOfStock && available <= 2 && <span className="absolute right-2 top-2 rounded-full bg-[#b34a18] px-2 py-1 text-[9px] font-extrabold text-white shadow">{`Sisa ${available} Porsi!`}</span>}
+        {outOfStock && <span className="absolute inset-0 grid place-items-center bg-[#2B1E1A]/55 text-sm font-extrabold text-white">Stok Habis</span>}
+      </div>
+      <div className={`flex min-w-0 flex-1 flex-col justify-between p-3 ${horizontal ? "py-3 md:min-h-[135px]" : "min-h-[111px]"}`}>
+        <div><h3 className="text-[13px] font-bold leading-tight text-espresso">{item.name}</h3><p className="mt-1 text-[10px] text-muted">{item.subtitle}</p><span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold ${item.isComingSoon ? "bg-[#fff4d7] text-maroon" : available === 0 ? "bg-[#fbe8e6] text-maroon" : available <= 2 ? "bg-[#fff0e4] text-[#a84a1a]" : "bg-[#edf5e9] text-[#376b35]"}`}>{item.isComingSoon ? "Segera Hadir" : available === 0 ? "Stok Habis" : `Tersedia ${available}/${DAILY_STOCK_LIMIT} hari ini`}</span><span className="mt-1 ml-1 inline-flex items-center gap-1 rounded-full bg-[#fff4d7] px-2 py-0.5 text-[9px] font-bold text-[#866000]">★ {average.toFixed(1)} <span className="font-medium text-muted">({itemReviews.length} ulasan)</span></span></div>
+        <div className="mt-3 flex items-center justify-between gap-1">
+          <span className="flex flex-col"><b className="text-[13px] font-extrabold text-maroon">{formatRupiah(item.price)}</b>{item.normalPrice !== undefined && <del className="text-[9px] text-muted">{formatRupiah(item.normalPrice)}</del>}</span>
+          {item.isComingSoon ? <button type="button" disabled className="rounded-full border border-gold bg-[#fff4d7] px-3 py-2 text-[10px] font-bold text-maroon">Segera Hadir</button> : quantity ? <QtyControl quantity={quantity} maxReached={quantity >= cartLimit} onChange={(value) => setQuantity(item.id, value)} /> : <button type="button" aria-label={`Tambah ${item.name}`} disabled={outOfStock || cartLimit === 0} onClick={(event) => { event.stopPropagation(); setQuantity(item.id, quantity + 1); onAdded(); }} className="grid h-8 w-8 place-items-center rounded-full bg-maroon text-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={16} /></button>}
+        </div>
+      </div>
+    </motion.article>
+  );
+});
 
 function PricingBreakdownRows({ pricing, compact = false }: { pricing: PriceBreakdown; compact?: boolean }) {
   const labelClass = compact ? "text-[9px]" : "text-sm";
   const rowClass = compact ? "py-1" : "py-2";
   return (
-    <div className={`${compact ? "text-[9px]" : "text-sm"} text-muted`}>
-      <div className={`flex justify-between gap-3 ${rowClass}`}><span className={labelClass}>Subtotal Produk</span><span>{formatRupiah(pricing.subtotal)}</span></div>
-      <div className={`flex justify-between gap-3 ${rowClass}`}><span className={labelClass}>Diskon Bundling{pricing.discountLabels.length > 0 && <small className="mt-0.5 block text-[8px] text-active">{pricing.discountLabels.join(" • ")}</small>}</span><span className={pricing.discount > 0 ? "font-bold text-active" : ""}>{pricing.discount > 0 ? `−${formatRupiah(pricing.discount)}` : formatRupiah(0)}</span></div>
-      <div className={`flex justify-between gap-3 ${rowClass}`}><span className={labelClass}>Pajak Pembelian (10%)</span><span>{formatRupiah(pricing.tax)}</span></div>
-      <div className={`flex justify-between gap-3 ${rowClass}`}><span className={labelClass}>Ongkos Kirim</span><span>{pricing.deliveryFee > 0 ? formatRupiah(pricing.deliveryFee) : "Gratis"}</span></div>
-      <div className={`mt-1 flex justify-between gap-3 border-t border-dashed border-[#dfd3c4] pt-3 font-extrabold text-espresso ${compact ? "text-[10px]" : "text-base"}`}><span>Total Pembayaran</span><span className="text-maroon">{formatRupiah(pricing.total)}</span></div>
-    </div>
+    <motion.div variants={staggeredOptions} initial="hidden" animate="visible" className={`${compact ? "text-[9px]" : "text-sm"} text-muted`}>
+      <motion.div variants={staggeredOption} className={`flex justify-between gap-3 ${rowClass}`}><span className={labelClass}>Subtotal Produk</span><span>{formatRupiah(pricing.subtotal)}</span></motion.div>
+      <motion.div variants={staggeredOption} className={`flex justify-between gap-3 ${rowClass}`}><span className={labelClass}>Diskon Bundling{pricing.discountLabels.length > 0 && <small className="mt-0.5 block text-[8px] text-active">{pricing.discountLabels.join(" • ")}</small>}</span><span className={pricing.discount > 0 ? "font-bold text-active" : ""}>{pricing.discount > 0 ? `−${formatRupiah(pricing.discount)}` : formatRupiah(0)}</span></motion.div>
+      <motion.div variants={staggeredOption} className={`flex justify-between gap-3 ${rowClass}`}><span className={labelClass}>Pajak Pembelian (10%)</span><span>{formatRupiah(pricing.tax)}</span></motion.div>
+      <motion.div variants={staggeredOption} className={`flex justify-between gap-3 ${rowClass}`}><span className={labelClass}>Pengambilan di Outlet</span><span>Gratis</span></motion.div>
+      <motion.div variants={staggeredOption} className={`mt-1 flex justify-between gap-3 border-t border-dashed border-[#dfd3c4] pt-3 font-extrabold text-espresso ${compact ? "text-[10px]" : "text-base"}`}><span>Total Pembayaran</span><span className="text-maroon">{formatRupiah(pricing.total)}</span></motion.div>
+    </motion.div>
   );
 }
 
-function QrisIllustration() {
-  const modules: { x: number; y: number }[] = [];
-  const finders: [number, number][] = [[0, 0], [14, 0], [0, 14]];
-  const isFinderArea = (x: number, y: number) => finders.some(([left, top]) => x >= left && x < left + 7 && y >= top && y < top + 7);
-  for (let y = 0; y < 21; y += 1) {
-    for (let x = 0; x < 21; x += 1) {
-      if (isFinderArea(x, y)) continue;
-      if ((x * 17 + y * 23 + x * y * 7) % 11 < 5) modules.push({ x: x + 2, y: y + 2 });
-    }
-  }
-  return (
-    <svg viewBox="0 0 25 25" className="h-full w-full" shapeRendering="crispEdges" aria-label="Ilustrasi QRIS; kode merchant resmi belum diunggah" role="img">
-      <rect width="25" height="25" fill="white" />
-      {modules.map(({ x, y }) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#7A1315" />)}
-      {finders.map(([left, top]) => <g key={`${left}-${top}`} transform={`translate(${left + 2} ${top + 2})`} fill="#7A1315"><rect width="7" height="7" /><rect x="1" y="1" width="5" height="5" fill="white" /><rect x="2" y="2" width="3" height="3" /></g>)}
-    </svg>
-  );
-}
-
-function BottomNav({ screen, setScreen, cartCount }: { screen: Screen; setScreen: (screen: Screen) => void; cartCount: number }) {
+function FloatingNavBar({ screen, setScreen, cartCount }: { screen: Screen; setScreen: (screen: Screen) => void; cartCount: number }) {
   const tabs = [
     { screen: "home" as const, label: "Beranda", Icon: Home },
     { screen: "menu" as const, label: "Menu", Icon: MenuIcon },
@@ -245,18 +401,20 @@ function DesktopFooter({ setScreen }: { setScreen: (screen: Screen) => void }) {
 }
 
 function AuthView({ onLogin }: { onLogin: (user: UserSession) => void }) {
-  const [mode, setMode] = useState<"login" | "signup">("login");
   const [name, setName] = useState("");
-  const [contact, setContact] = useState("");
-  const [password, setPassword] = useState("");
+  const [nameError, setNameError] = useState("");
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onLogin({ name: name.trim() || "Pelanggan Ren Jia", contact: contact.trim() });
+    const username = name.trim();
+    if (!username) {
+      setNameError("Username wajib diisi.");
+      return;
+    }
+    onLogin({ name: username, contact: "" });
   }
   function demoLogin() {
     setName("Alvaro Mahendra");
-    setContact("alvaro.mahendra@example.com");
-    onLogin({ name: "Alvaro Mahendra", contact: "alvaro.mahendra@example.com" });
+    onLogin({ name: "Alvaro Mahendra", contact: "" });
   }
   return (
     <main className="mx-auto flex min-h-[calc(100dvh-40px)] w-full max-w-6xl items-center justify-center px-4 py-8 lg:min-h-[calc(100dvh-76px)] lg:px-8">
@@ -268,19 +426,13 @@ function AuthView({ onLogin }: { onLogin: (user: UserSession) => void }) {
           <p className="relative mt-2 max-w-sm text-sm leading-relaxed text-white/75">Pesan xiaolongbao yang dikukus segar, langsung dari Ren Jia Bondowoso.</p>
         </section>
         <section className="px-5 py-7 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:px-14">
-          <div className="mb-6"><p className="text-xs font-bold uppercase tracking-[.18em] text-maroon">Selamat datang</p><h2 className="mt-1 text-2xl font-extrabold text-espresso">Masuk ke Ren Jia</h2><p className="mt-1 text-sm text-muted">Masuk atau buat akun untuk mulai memesan.</p></div>
-          <div className="mb-5 grid grid-cols-2 rounded-full border border-gold/70 bg-[#f7f0e5] p-1">
-            <button onClick={() => setMode("login")} className={`rounded-full py-2.5 text-sm font-bold ${mode === "login" ? "bg-maroon text-white shadow" : "text-muted"}`}>Masuk</button>
-            <button onClick={() => setMode("signup")} className={`rounded-full py-2.5 text-sm font-bold ${mode === "signup" ? "bg-maroon text-white shadow" : "text-muted"}`}>Daftar Akun</button>
-          </div>
+          <div className="mb-6"><p className="text-xs font-bold uppercase tracking-[.18em] text-maroon">Selamat datang</p><h2 className="mt-1 text-2xl font-extrabold text-espresso">Masuk ke Ren Jia</h2><p className="mt-1 text-sm text-muted">Masukkan username untuk mulai memesan.</p></div>
           <form onSubmit={submit} className="space-y-3">
-            <label className="block text-xs font-semibold text-espresso">Nama Lengkap<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Contoh: Alvaro Mahendra" className="mt-1.5 h-11 w-full rounded-xl border border-[#e7d9ca] bg-white px-3 text-sm outline-none focus:border-gold focus:ring-2 focus:ring-gold/20" /></label>
-            <label className="block text-xs font-semibold text-espresso">Nomor WhatsApp / Email<input required value={contact} onChange={(event) => setContact(event.target.value)} placeholder="08xx atau nama@email.com" className="mt-1.5 h-11 w-full rounded-xl border border-[#e7d9ca] bg-white px-3 text-sm outline-none focus:border-gold focus:ring-2 focus:ring-gold/20" /></label>
-            <label className="block text-xs font-semibold text-espresso">Password<input required type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Masukkan password" className="mt-1.5 h-11 w-full rounded-xl border border-[#e7d9ca] bg-white px-3 text-sm outline-none focus:border-gold focus:ring-2 focus:ring-gold/20" /></label>
-            <motion.button whileHover={{ y: -2 }} whileTap={{ scale: .97 }} className="w-full rounded-xl bg-maroon py-3.5 text-sm font-bold text-white shadow-md">{mode === "login" ? "Masuk ke Ren Jia" : "Buat Akun & Masuk"}</motion.button>
+            <label className="block text-xs font-semibold text-espresso">Username<input required value={name} onChange={(event) => { setName(event.target.value); setNameError(""); }} placeholder="Contoh: Alvaro Mahendra" className="mt-1.5 h-11 w-full rounded-xl border border-[#e7d9ca] bg-white px-3 text-sm outline-none focus:border-gold focus:ring-2 focus:ring-gold/20" /></label>
+            {nameError && <p role="alert" className="text-xs font-semibold text-[#b3261e]">{nameError}</p>}
+            <motion.button whileHover={{ y: -2 }} whileTap={{ scale: .97 }} className="w-full rounded-xl bg-maroon py-3.5 text-sm font-bold text-white shadow-md">Masuk Sekarang</motion.button>
           </form>
-          <div className="my-4 flex items-center gap-3 text-[10px] text-muted"><span className="h-px flex-1 bg-[#e7d9ca]" />atau<span className="h-px flex-1 bg-[#e7d9ca]" /></div>
-          <motion.button whileHover={{ y: -2 }} whileTap={{ scale: .97 }} onClick={demoLogin} className="w-full rounded-xl border border-gold bg-[#fff9e9] py-3 text-xs font-bold text-maroon">Masuk Cepat (Akun Demo Alvaro Mahendra)</motion.button>
+          <motion.button whileHover={{ y: -2 }} whileTap={{ scale: .97 }} onClick={demoLogin} className="mt-4 w-full rounded-xl border border-gold bg-[#fff9e9] py-3 text-xs font-bold text-maroon">Masuk Cepat sebagai Alvaro Mahendra</motion.button>
           <p className="mt-4 text-center text-[10px] leading-relaxed text-muted">Dengan melanjutkan, kamu menyetujui ketentuan layanan Ren Jia Order.</p>
         </section>
       </div>
@@ -316,12 +468,12 @@ function CheckoutSlider({ total, onComplete, processing, resetKey }: { total: nu
         aria-label="Geser untuk membayar"
         disabled={processing}
         whileTap={{ scale: .94 }}
-        className="z-10 grid h-11 w-11 cursor-grab touch-pan-y place-items-center rounded-full border-2 border-gold bg-[#fffdf9] text-maroon active:cursor-grabbing disabled:cursor-wait"
+        className="z-10 grid h-11 w-11 cursor-grab touch-none select-none place-items-center rounded-full border-2 border-gold bg-[#fffdf9] text-maroon active:cursor-grabbing disabled:cursor-wait"
         drag="x"
         dragConstraints={track}
         dragElastic={0}
         dragMomentum={false}
-        style={{ x }}
+        style={{ x, transition: "none" }}
         onDragEnd={(_, info) => {
           const threshold = ((track.current?.clientWidth ?? 350) - 60) * 0.8;
           if (!finished.current && info.offset.x >= threshold) {
@@ -340,9 +492,9 @@ function QrisCard({ failed, onError }: { failed: boolean; onError: () => void })
   return (
     <div className="mt-3 flex items-center gap-3 rounded-xl border border-gold bg-[#fffaf0] p-3">
       {failed
-        ? <div className="h-20 w-20 shrink-0 rounded-lg border border-[#eee2d5] bg-white p-1"><QrisIllustration /></div>
-        : <img src="/images/qris-renjia.png" alt="Kode QRIS Ren Jia Bondowoso" onError={onError} className="h-20 w-20 shrink-0 rounded-lg border border-[#eee2d5] bg-white object-contain p-1" />}
-      <div><p className="text-xs font-extrabold text-espresso">QRIS Ren Jia Bondowoso</p><p className="mt-1 text-[10px] leading-relaxed text-muted">{failed ? "Ilustrasi kode saja. Unggah QRIS merchant resmi sebelum menerima pembayaran." : "Pindai kode ini melalui aplikasi pembayaran pilihanmu."}</p></div>
+        ? <div className="grid h-20 w-20 shrink-0 place-items-center rounded-lg border border-[#eee2d5] bg-white p-2 text-center text-[9px] font-bold text-maroon">QRIS tidak tersedia</div>
+        : <img src="/images/qris-renjia.png?v=4" alt="Kode QRIS Ren Jia Bondowoso" onError={onError} className="h-20 w-20 shrink-0 rounded-lg border border-[#eee2d5] bg-white object-contain p-1" />}
+      <div><p className="text-xs font-extrabold text-espresso">QRIS Ren Jia Bondowoso</p><p className="mt-1 text-[10px] leading-relaxed text-muted">{failed ? "Kode QRIS resmi gagal dimuat. Hubungi outlet sebelum membayar." : "Pindai kode ini melalui aplikasi pembayaran pilihanmu."}</p></div>
     </div>
   );
 }
@@ -353,6 +505,7 @@ export default function CustomerApp() {
   const [category, setCategory] = useState<MenuCategory>("Semua");
   const [query, setQuery] = useState("");
   const [partner, setPartner] = useState<"ShopeeFood" | "GrabFood" | null>(null);
+  const [checkoutStep, setCheckoutStep] = useState<"delivery" | "payment">("delivery");
   const [selectedProduct, setSelectedProduct] = useState<(typeof catalogItems)[number] | null>(null);
   const [detailQuantity, setDetailQuantity] = useState(1);
   const [detailNote, setDetailNote] = useState("");
@@ -361,26 +514,22 @@ export default function CustomerApp() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [processingPayment, setProcessingPayment] = useState(false);
   const [paymentConfirmationOpen, setPaymentConfirmationOpen] = useState(false);
-  const [qrisCountdown, setQrisCountdown] = useState(120);
+  const [paymentVerificationSeconds, setPaymentVerificationSeconds] = useState<number | null>(null);
   const [clipboardMessage, setClipboardMessage] = useState("");
   const [sliderResetKey, setSliderResetKey] = useState(0);
   const [rating, setRating] = useState(5);
   const [reviewTags, setReviewTags] = useState<string[]>([]);
   const [comment, setComment] = useState("");
   const [photo, setPhoto] = useState<string>();
-  const [addressDraft, setAddressDraft] = useState("");
-  const [addressLabel, setAddressLabel] = useState("Rumah");
-  const [addressFormOpen, setAddressFormOpen] = useState(false);
-  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
-  const [addressCoordinates, setAddressCoordinates] = useState<GeoPoint>(BONDOWOSO_CENTER);
-  const [locationNotice, setLocationNotice] = useState("");
-  const [locating, setLocating] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [paymentFormOpen, setPaymentFormOpen] = useState(false);
   const [paymentKind, setPaymentKind] = useState<"wallet" | "bank">("wallet");
   const [paymentProvider, setPaymentProvider] = useState<WalletName | BankName>("ShopeePay");
   const [paymentPhone, setPaymentPhone] = useState("");
   const [paymentError, setPaymentError] = useState("");
+  const [editingConnectedPaymentId, setEditingConnectedPaymentId] = useState<string | null>(null);
+  const [editedWalletPhone, setEditedWalletPhone] = useState("");
+  const [walletEditError, setWalletEditError] = useState("");
   const [qrisImageFailed, setQrisImageFailed] = useState(false);
   const [expandedFaq, setExpandedFaq] = useState<number | null>(0);
   const [paymentDetails, setPaymentDetails] = useState(false);
@@ -397,8 +546,6 @@ export default function CustomerApp() {
   const userSession = useRenJiaStore((state) => state.userSession);
   const notificationsRead = useRenJiaStore((state) => state.notificationsRead);
   const reviews = useRenJiaStore((state) => state.reviews);
-  const addresses = useRenJiaStore((state) => state.addresses);
-  const selectedAddress = useRenJiaStore((state) => state.selectedAddress);
   const setQuantity = useRenJiaStore((state) => state.setQuantity);
   const setNote = useRenJiaStore((state) => state.setNote);
   const setService = useRenJiaStore((state) => state.setService);
@@ -407,27 +554,52 @@ export default function CustomerApp() {
   const setCustomerOrderStep = useRenJiaStore((state) => state.setCustomerOrderStep);
   const addReview = useRenJiaStore((state) => state.addReview);
   const publishReviewReply = useRenJiaStore((state) => state.publishReviewReply);
-  const saveAddress = useRenJiaStore((state) => state.saveAddress);
-  const selectAddress = useRenJiaStore((state) => state.selectAddress);
   const addConnectedPayment = useRenJiaStore((state) => state.addConnectedPayment);
+  const updateConnectedPayment = useRenJiaStore((state) => state.updateConnectedPayment);
+  const removeConnectedPayment = useRenJiaStore((state) => state.removeConnectedPayment);
   const addToCartFromOrder = useRenJiaStore((state) => state.addToCartFromOrder);
   const logIn = useRenJiaStore((state) => state.logIn);
   const logOut = useRenJiaStore((state) => state.logOut);
   const markNotificationsRead = useRenJiaStore((state) => state.markNotificationsRead);
   const selectedOrder = selectedOrderId ? customerOrders.find((order) => order.id === selectedOrderId) ?? null : null;
-  const currentAddress = addresses[selectedAddress] ?? addresses[0];
-  const addressDistance = currentAddress ? distanceInKilometers(currentAddress.coordinates, BONDOWOSO_CENTER) : 0;
   const orderPricing = useMemo(
-    () => calculateOrderPricing(Object.entries(cart).map(([id, quantity]) => ({ id, quantity })), service),
+    () => calculateOrderPricing(Object.entries(cart).map(([id, quantity]) => ({ id, quantity }))),
     [cart, service],
   );
   const checkoutPaymentOptions = useMemo<PaymentMethod[]>(() => [
     "QRIS",
-    ...(connectedPayments.some((item) => item.kind === "wallet") ? [] : ["E-Wallet" as const]),
+    "E-Wallet",
+    "Transfer Bank VA",
     ...connectedPayments.map((item) => item.kind === "bank" ? `${item.provider} Virtual Account` as PaymentMethod : item.provider),
-    ...(connectedPayments.some((item) => item.kind === "bank") ? [] : ["Transfer Bank VA" as const]),
-    "COD Kurir Toko",
   ], [connectedPayments]);
+
+  const handleOpenProduct = useCallback((item: MenuItem) => {
+    setSelectedProduct(item);
+    setDetailQuantity(1);
+    setDetailNote(useRenJiaStore.getState().notes[item.id] ?? "");
+  }, []);
+  const closeProduct = useCallback(() => setSelectedProduct(null), []);
+  const showAddedToast = useCallback(() => {
+    setToast("Berhasil ditambahkan ke keranjang!");
+    window.setTimeout(() => setToast(""), 2400);
+  }, []);
+  const handleExploreMenu = useCallback(() => setScreen("menu"), []);
+  const handleAddProduct = useCallback((product: MenuItem, quantity: number, note: string, buyNow: boolean) => {
+    const addableStock = getCartAvailableStock(stock, cart, product.id);
+    if (addableStock === 0 || quantity > addableStock) {
+      setToast(addableStock === 0 ? "Menu ini sedang habis." : `Stok yang dapat ditambahkan ${addableStock} porsi.`);
+      window.setTimeout(() => setToast(""), 2400);
+      return;
+    }
+    setQuantity(product.id, (cart[product.id] ?? 0) + quantity);
+    setNote(product.id, note.trim());
+    setSelectedProduct(null);
+    showAddedToast();
+    if (buyNow) {
+      setCheckoutStep("delivery");
+      setScreen("checkout");
+    }
+  }, [cart, setNote, setQuantity, showAddedToast, stock]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSplash(false), 3200);
@@ -437,6 +609,19 @@ export default function CustomerApp() {
   useEffect(() => {
     if (!splash) setScreen(userSession ? "home" : "auth");
   }, [splash, userSession]);
+
+  useEffect(() => {
+    if (paymentVerificationSeconds === null) return;
+    const timer = window.setTimeout(() => {
+      if (paymentVerificationSeconds <= 1) {
+        setPaymentVerificationSeconds(null);
+        payNow();
+      } else {
+        setPaymentVerificationSeconds(paymentVerificationSeconds - 1);
+      }
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [paymentVerificationSeconds]);
 
   useEffect(() => {
     if (screen !== "success") return;
@@ -455,12 +640,6 @@ export default function CustomerApp() {
   }, [screen, selectedOrder?.id, selectedOrder?.step, setCustomerOrderStep]);
 
   useEffect(() => {
-    if (!paymentConfirmationOpen || payment !== "QRIS") return;
-    const timer = window.setInterval(() => setQrisCountdown((remaining) => Math.max(0, remaining - 1)), 1000);
-    return () => window.clearInterval(timer);
-  }, [paymentConfirmationOpen, payment]);
-
-  useEffect(() => {
     const timers = reviews.filter((review) => !review.reply && review.replyAt).map((review) => {
       const delay = Math.max(0, (review.replyAt ?? Date.now()) - Date.now());
       return window.setTimeout(() => {
@@ -474,52 +653,68 @@ export default function CustomerApp() {
   }, [reviews, publishReviewReply]);
 
   const cartCount = Object.values(cart).reduce((sum, qty) => sum + qty, 0);
-  const unreadCount = notificationsRead ? 0 : 3;
+  const unreadCount = notificationsRead ? 0 : 2;
   const { total } = orderPricing;
   const confirmationBank = bankProviders.find((bank) => payment === `${bank} Virtual Account`) ?? "BCA";
   const bankPrefixes: Record<BankName, string> = { BCA: "3901", BRI: "2621", BNI: "8808", Mandiri: "70012" };
   const virtualAccountRaw = `${bankPrefixes[confirmationBank]}${String(nextOrderNumber).padStart(6, "0")}${String(total % 1_000_000).padStart(6, "0")}`;
   const virtualAccountNumber = virtualAccountRaw.replace(/(\d{4})(?=\d)/g, "$1 ");
-  const visibleItems = catalogItems.filter((item) => (category === "Semua" || item.category === category) && item.name.toLowerCase().includes(query.toLowerCase()));
+  const visibleItems = catalogItems
+    .filter((item) => (category === "Semua" || item.category === category) && item.name.toLowerCase().includes(query.toLowerCase()))
+    .sort((left, right) => Number(Boolean(left.isComingSoon)) - Number(Boolean(right.isComingSoon)));
   const isSubPage = !["home", "menu", "cart", "checkout", "success", "tracking", "account"].includes(screen);
-  const titles: Partial<Record<Screen, string>> = { menu: "Menu Lengkap", cart: "Keranjang Saya", checkout: "Checkout Pesanan", tracking: selectedOrderId ? "Detail Pesanan & Lacak Status" : "Pesanan Saya", account: "Akun Saya", addresses: "Alamat Pengiriman", payments: "Metode Pembayaran", reviews: "Riwayat Ulasan", help: "Pusat Bantuan", review: "Beri Ulasan" };
+  const titles: Partial<Record<Screen, string>> = { menu: "Menu Lengkap", cart: "Keranjang Saya", checkout: "Checkout Pesanan", tracking: selectedOrderId ? "Detail Pesanan & Lacak Status" : "Pesanan Saya", account: "Akun Saya", payments: "Metode Pembayaran", reviews: "Riwayat Ulasan", help: "Pusat Bantuan", review: "Beri Ulasan" };
 
-  function addOrChange(id: string, value: number) {
-    setStockError("");
-    setQuantity(id, Math.min(value, getAvailableStock(stock, id)));
-  }
   function payNow() {
     setProcessingPayment(true);
-    window.setTimeout(() => {
-      const completed = checkout();
-      if (!completed) {
-        setStockError("Stok berubah atau tidak mencukupi. Perbarui jumlah pesanan sebelum membayar.");
-        setProcessingPayment(false);
-        setPaymentConfirmationOpen(false);
-        setSliderResetKey((key) => key + 1);
-        return;
-      }
-      setStockError("");
-      setPaymentDetails(false);
+    const completed = checkout();
+    if (!completed) {
+      setStockError("Stok berubah atau tidak mencukupi. Perbarui jumlah pesanan sebelum membayar.");
       setProcessingPayment(false);
-      setScreen("success");
-    }, 350);
+      setPaymentConfirmationOpen(false);
+      setSliderResetKey((key) => key + 1);
+      return;
+    }
+    setStockError("");
+    setPaymentDetails(false);
+    setProcessingPayment(false);
+    setScreen("success");
   }
 
   function handleSwipeComplete() {
     if (payment === "QRIS" || payment === "Transfer Bank VA" || payment.endsWith("Virtual Account")) {
       setClipboardMessage("");
-      setQrisCountdown(120);
       setPaymentConfirmationOpen(true);
       return;
     }
-    payNow();
+    startPaymentVerification();
+  }
+
+  function startPaymentVerification() {
+    setPaymentConfirmationOpen(false);
+    setClipboardMessage("");
+    setProcessingPayment(true);
+    setPaymentVerificationSeconds(8);
   }
 
   function cancelPaymentConfirmation() {
     setPaymentConfirmationOpen(false);
     setClipboardMessage("");
     setSliderResetKey((key) => key + 1);
+  }
+
+  function chooseCheckoutPayment(method: PaymentMethod) {
+    if (method === "E-Wallet") {
+      const wallet = connectedPayments.find((item) => item.kind === "wallet");
+      if (wallet) setPayment(wallet.provider);
+      return;
+    }
+    if (method === "Transfer Bank VA") {
+      const bank = connectedPayments.find((item) => item.kind === "bank");
+      if (bank) setPayment(`${bank.provider} Virtual Account`);
+      return;
+    }
+    setPayment(method);
   }
 
   async function copyVirtualAccount() {
@@ -530,55 +725,6 @@ export default function CustomerApp() {
     } catch {
       setClipboardMessage("Nomor tidak dapat disalin. Silakan salin secara manual.");
     }
-  }
-
-  function openAddressForm(address?: SavedAddress) {
-    setEditingAddressId(address?.id ?? null);
-    setAddressLabel(address?.label ?? "");
-    setAddressDraft(address?.street ?? "");
-    setAddressCoordinates(address?.coordinates ?? BONDOWOSO_CENTER);
-    setLocationNotice("");
-    setAddressFormOpen(true);
-  }
-
-  function saveAddressForm(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const street = addressDraft.trim();
-    const label = addressLabel.trim();
-    if (!street || !label) return;
-    saveAddress({
-      ...(editingAddressId ? { id: editingAddressId } : {}),
-      label,
-      street,
-      coordinates: addressCoordinates,
-    });
-    setAddressFormOpen(false);
-    setAddressDraft("");
-    setLocationNotice("");
-  }
-
-  function locateAddress() {
-    setLocating(true);
-    setLocationNotice("");
-    if (!navigator.geolocation) {
-      setAddressCoordinates(BONDOWOSO_CENTER);
-      setLocationNotice("GPS tidak tersedia. Pin dikembalikan ke pusat Bondowoso.");
-      setLocating(false);
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setAddressCoordinates({ lat: coords.latitude, lng: coords.longitude });
-        setLocationNotice("Pin berhasil dipindahkan ke lokasi perangkatmu.");
-        setLocating(false);
-      },
-      () => {
-        setAddressCoordinates(BONDOWOSO_CENTER);
-        setLocationNotice("Izin lokasi tidak tersedia. Pin dikembalikan ke pusat Bondowoso.");
-        setLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
-    );
   }
 
   function savePaymentForm(event: React.FormEvent<HTMLFormElement>) {
@@ -622,61 +768,16 @@ export default function CustomerApp() {
     setPaymentPhone("");
   }
 
-  function addQuickItem(id: string) {
-    const available = getCartAvailableStock(stock, cart, id);
-    if (available === 0) {
-      setToast("Menu ini sedang habis.");
-      window.setTimeout(() => setToast(""), 2400);
+  function saveConnectedWalletEdit(event: React.FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault();
+    const phone = editedWalletPhone.replace(/[^\d+]/g, "");
+    if (!/^(\+62|62|0)8\d{7,12}$/.test(phone)) {
+      setWalletEditError("Masukkan nomor ponsel Indonesia yang valid.");
       return;
     }
-    setStockError("");
-    setQuantity(id, (cart[id] ?? 0) + 1);
-    setToast("Berhasil ditambahkan ke keranjang!");
-    window.setTimeout(() => setToast(""), 2400);
-  }
-
-  function openProduct(item: (typeof catalogItems)[number]) {
-    setSelectedProduct(item);
-    setDetailQuantity(1);
-    setDetailNote(notes[item.id] ?? "");
-  }
-
-  function ProductCard({ item, horizontal = false }: { item: (typeof catalogItems)[number]; horizontal?: boolean }) {
-    const quantity = cart[item.id] ?? 0;
-    const available = getAvailableStock(stock, item.id);
-    const cartLimit = getCartAvailableStock(stock, cart, item.id);
-    const outOfStock = available === 0;
-    const itemReviews = [
-      ...item.reviews,
-      ...reviews.filter((review) => review.productId === item.id),
-    ];
-    const average = itemReviews.reduce((sum, review) => sum + review.rating, 0) / itemReviews.length;
-    return (
-      <motion.article
-        role="button"
-        tabIndex={0}
-        variants={productCardVariants}
-        whileHover={{ y: -3 }}
-        whileTap={{ scale: .96 }}
-        onClick={() => openProduct(item)}
-        onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) openProduct(item); }}
-        className={`cursor-pointer overflow-hidden rounded-2xl border border-[#efe5d8] bg-card text-left shadow-[0_3px_14px_rgba(60,40,28,.045)] ${outOfStock ? "opacity-65" : ""} ${horizontal ? "flex min-h-[130px] md:flex-col" : ""}`}
-      >
-        <div className={`relative shrink-0 overflow-hidden ${horizontal ? "h-[130px] w-[128px] md:h-48 md:w-full" : "h-[150px] w-full"}`}>
-          <MenuProductImage item={item} sizes="(max-width: 430px) 45vw, (max-width: 1023px) 30vw, 25vw" className="transition-transform duration-300 md:hover:scale-105" />
-          {item.badge && <span className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] font-bold ${item.category === "Paket Bundling" ? "border border-gold bg-gold text-maroon" : item.accent === "chili" ? "border border-[#f3b77b]/70 bg-[#9a4328] text-white" : "bg-maroon text-white"}`}>{item.accent === "chili" && <Flame size={10} className="text-[#ffd08a]" />}{item.badge}</span>}
-          {!outOfStock && available <= 2 && <span className="absolute right-2 top-2 rounded-full bg-[#b34a18] px-2 py-1 text-[9px] font-extrabold text-white shadow">{`Sisa ${available} Porsi!`}</span>}
-          {outOfStock && <span className="absolute inset-0 grid place-items-center bg-[#2B1E1A]/55 text-sm font-extrabold text-white">Stok Habis</span>}
-        </div>
-        <div className={`flex min-w-0 flex-1 flex-col justify-between p-3 ${horizontal ? "py-3 md:min-h-[135px]" : "min-h-[111px]"}`}>
-          <div><h3 className="text-[13px] font-bold leading-tight text-espresso">{item.name}</h3><p className="mt-1 text-[10px] text-muted">{item.subtitle}</p><span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#fff4d7] px-2 py-0.5 text-[9px] font-bold text-[#866000]">★ {average.toFixed(1)} <span className="font-medium text-muted">({itemReviews.length} ulasan)</span></span></div>
-          <div className="mt-3 flex items-center justify-between gap-1">
-            <span className="flex flex-col"><b className="text-[13px] font-extrabold text-maroon">{formatRupiah(item.price)}</b>{item.normalPrice !== undefined && <del className="text-[9px] text-muted">{formatRupiah(item.normalPrice)}</del>}</span>
-            {quantity ? <QtyControl quantity={quantity} maxReached={quantity >= cartLimit} onChange={(v) => addOrChange(item.id, v)} /> : <button aria-label={`Tambah ${item.name}`} disabled={outOfStock || cartLimit === 0} onClick={(event) => { event.stopPropagation(); addQuickItem(item.id); }} className="grid h-8 w-8 place-items-center rounded-full bg-maroon text-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={16} /></button>}
-          </div>
-        </div>
-      </motion.article>
-    );
+    updateConnectedPayment(id, phone);
+    setEditingConnectedPaymentId(null);
+    setWalletEditError("");
   }
 
   function renderHeader() {
@@ -685,11 +786,12 @@ export default function CustomerApp() {
         <div className="flex min-w-0 items-center gap-3">
           {screen !== "home" && screen !== "menu" && screen !== "success" && <button aria-label="Kembali" onClick={() => {
             if (screen === "tracking" && selectedOrderId) setSelectedOrderId(null);
+            else if (screen === "checkout" && checkoutStep === "payment") setCheckoutStep("delivery");
             else setScreen(screen === "checkout" ? "cart" : screen === "cart" ? "home" : screen === "review" ? "tracking" : "account");
           }} className="mr-[-4px]"><ArrowLeft size={20} /></button>}
           <Image src="/images/logo-rj.png" alt="Logo Ren Jia" width={42} height={42} className="rounded-full border border-gold object-cover" />
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold">{screen === "home" ? "Beranda" : titles[screen] ?? "Ren Jia Order"}</p>
+            <p className="truncate text-sm font-bold">{screen === "home" ? "Beranda" : screen === "checkout" ? checkoutStep === "delivery" ? "Pilih Metode Pengiriman" : "Halaman Pembayaran" : titles[screen] ?? "Ren Jia Order"}</p>
             <p className="truncate text-[10px] text-[#f1dba0]">{screen === "home" ? "Ren Jia Order · Bondowoso" : "Fresh from the Steamer"}</p>
           </div>
         </div>
@@ -703,24 +805,8 @@ export default function CustomerApp() {
 
   function renderHome() {
     return <>
-      <div className="mx-auto w-full max-w-7xl bg-cream px-4 pb-0 pt-5 lg:px-8 lg:pt-7">
-        <div className="flex rounded-full border border-gold bg-white p-1">
-          {(["Pickup", "Delivery"] as const).map((choice) => <button key={choice} onClick={() => setService(choice)} className={`flex-1 rounded-full py-2 text-xs font-bold transition ${service === choice ? "bg-maroon text-white shadow" : "text-muted"}`}>{choice}</button>)}
-        </div>
-        <div className="mt-4 flex min-h-[46px] items-center gap-2 rounded-xl border border-gold bg-[#fff2ce] px-3 py-2 text-[10px] leading-relaxed text-maroon">
-          <MapPin size={15} className="shrink-0" /><span><b>{service}:</b> {service === "Pickup" ? "Outlet Ren Jia Bondowoso • Siap dalam 10–15 menit (Gratis)" : "Jl. Ahmad Yani No. 45 • Kurir Toko Maks. 3 km (Rp 7.500)"}</span>
-        </div>
-      </div>
-      <main className="mx-auto w-full max-w-7xl px-4 pb-36 pt-4 lg:px-8 lg:pb-16 lg:pt-6">
-        <button onClick={() => setScreen("menu")} className="relative mb-5 flex h-[184px] w-full items-center justify-between overflow-hidden rounded-[20px] border border-gold bg-gradient-to-r from-[#641012] to-[#871a1c] px-5 text-left text-white shadow-soft md:h-[250px] md:px-10">
-          <div className="relative z-10 max-w-2xl"><span className="w-fit rounded-full bg-gold px-3 py-1.5 text-[10px] font-bold text-maroon md:text-xs">Kukusan Bambu Autentik</span>
-            <p className="mt-3 font-serif text-[23px] font-bold leading-tight md:mt-5 md:text-4xl">Fresh from the Steamer</p>
-            <p className="mt-2 text-xs text-white/80 md:mt-3 md:text-base">Xiaolongbao dikukus segar setelah dipesan, untuk dinikmati selagi hangat.</p>
-            <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-gold md:mt-6 md:text-sm">Jelajahi menu <ChevronRight size={16} /></span>
-          </div>
-          <Image src="/images/xlb-ayam.png" alt="Xiaolongbao ayam kukus Ren Jia" width={380} height={260} className="hidden h-[190px] w-[280px] rounded-2xl border border-gold/60 object-cover shadow-xl md:block lg:h-[215px] lg:w-[360px]" />
-          <div className="steam absolute right-8 top-4 h-8 w-4 rounded-full border-l-2 border-white/25" /><div className="steam absolute right-14 top-2 h-8 w-4 rounded-full border-l-2 border-white/25" />
-        </button>
+      <main className="mx-auto w-full max-w-7xl px-4 pb-36 pt-5 lg:px-8 lg:pb-16 lg:pt-7">
+        <MemoizedHeroBanner onExploreMenu={handleExploreMenu} />
         <label className="flex h-11 items-center gap-2 rounded-xl border border-gold bg-white px-3 text-[#7b6b32]"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari Xiaolongbao atau saus..." className="w-full bg-transparent text-xs text-espresso outline-none placeholder:text-muted" /></label>
         <div className="hide-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">{categories.map((item) => <button key={item} onClick={() => setCategory(item)} className={`shrink-0 rounded-full border border-gold px-4 py-2 text-[11px] font-semibold ${category === item ? "bg-maroon text-white" : "bg-white text-muted"}`}>{item}</button>)}</div>
         {screen === "menu" && <div className="mb-3 mt-5 flex items-center justify-between"><div><p className="text-base font-extrabold text-espresso">Semua Menu</p><p className="text-[10px] text-muted">Dibuat fresh setiap hari</p></div></div>}
@@ -733,7 +819,7 @@ export default function CustomerApp() {
             exit={{ opacity: 0 }}
             className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-4"
           >
-            {visibleItems.map((item) => <ProductCard key={item.id} item={item} horizontal />)}
+            {visibleItems.map((item) => <ProductCard key={item.id} item={item} horizontal customerReviews={reviews} onOpen={handleOpenProduct} onAdded={showAddedToast} />)}
           </motion.div>
         </AnimatePresence>
         {screen === "menu" && <button className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-maroon/40 bg-white py-3 text-xs font-bold text-maroon" onClick={() => setScreen("cart")}>+ Tambah Menu Lainnya <ChevronRight size={15} /></button>}
@@ -746,18 +832,19 @@ export default function CustomerApp() {
     return <main className="mx-auto w-full max-w-7xl px-4 pb-36 pt-5 lg:px-8 lg:pb-16 lg:pt-8">
       {selected.length === 0 ? <div className="mt-16 text-center"><div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-[#f0e8dd] text-maroon"><ShoppingBag size={34} /></div><h2 className="mt-4 font-bold">Keranjangmu masih kosong</h2><p className="mt-1 text-xs text-muted">Yuk pilih xiaolongbao favoritmu</p><button className="mt-5 rounded-full bg-maroon px-6 py-3 text-xs font-bold text-white" onClick={() => setScreen("menu")}>Jelajahi Menu</button></div> :
       <>
+        <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-maroon">Langkah 1 • Keranjang Saya</p>
         <p className="mb-4 text-sm text-muted">{cartCount} item di keranjang</p>
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(340px,.65fr)]">
           <div>
             <div className="space-y-3">{selected.map((item) => <div key={item.id} className="rounded-2xl border border-[#efe5d8] bg-card p-3 shadow-sm">
-              <ProductCard item={item} horizontal />
-              <label className="mt-2 block text-[10px] font-semibold text-muted">Catatan untuk menu ini<input value={notes[item.id] ?? ""} onChange={(event) => setNote(item.id, event.target.value)} placeholder="Contoh: Chili Oil dipisah" className="mt-1 w-full rounded-lg border border-[#eadfd1] bg-white px-3 py-2 text-xs text-espresso outline-none focus:border-gold" /></label>
+              <ProductCard item={item} horizontal customerReviews={reviews} onOpen={handleOpenProduct} onAdded={showAddedToast} />
+              <label className="mt-2 block text-[10px] font-semibold text-muted">Catatan untuk menu ini<input value={notes[item.id] ?? ""} onChange={(event) => setNote(item.id, event.target.value)} placeholder="Contoh: Chili Oil Ekstra dipisah" className="mt-1 w-full rounded-lg border border-[#eadfd1] bg-white px-3 py-2 text-xs text-espresso outline-none focus:border-gold" /></label>
             </div>)}</div>
             <button className="mt-4 w-full rounded-xl border border-dashed border-maroon/50 bg-white py-3 text-xs font-bold text-maroon lg:w-auto lg:px-6" onClick={() => setScreen("menu")}>+ Tambah menu lainnya</button>
           </div>
           <aside className="rounded-2xl border border-[#efe5d8] bg-card p-5 shadow-soft lg:sticky lg:top-28">
             <p className="mb-4 text-lg font-bold">Ringkasan pesanan</p><PricingBreakdownRows pricing={orderPricing} />
-            <button onClick={() => setScreen("checkout")} className="mt-5 w-full rounded-xl bg-maroon py-3.5 text-sm font-bold text-white shadow-md">Lanjut ke pembayaran <ChevronRight className="ml-1 inline" size={17} /></button>
+            <button onClick={() => { setCheckoutStep("delivery"); setScreen("checkout"); }} className="mt-5 w-full rounded-xl bg-maroon py-3.5 text-sm font-bold text-white shadow-md">Lanjut Pilih Pengiriman <ChevronRight className="ml-1 inline" size={17} /></button>
           </aside>
         </div>
       </>}
@@ -765,142 +852,133 @@ export default function CustomerApp() {
   }
 
   function renderCheckout() {
-    return <main className="mx-auto w-full max-w-7xl px-4 pb-36 pt-5 md:pb-12 lg:px-8 lg:pb-16 lg:pt-8">
+    const items = catalogItems.filter((item) => cart[item.id] > 0);
+    const wallets = connectedPayments.filter((item) => item.kind === "wallet");
+    const banks = connectedPayments.filter((item) => item.kind === "bank");
+    const paymentItems = items.map((item) => (
+      <motion.div key={item.id} variants={staggeredOption} className="flex justify-between gap-3 py-1.5 text-xs">
+        <span>{cart[item.id]}× {item.name}</span><b className="shrink-0">{formatRupiah(item.price * cart[item.id])}</b>
+      </motion.div>
+    ));
+    return <main className="mx-auto w-full max-w-5xl px-4 pb-36 pt-5 lg:px-8 lg:pb-16 lg:pt-8">
+      <div className="mb-5 flex items-center justify-center gap-2 text-[10px] font-bold sm:text-xs">
+        <button onClick={() => setScreen("cart")} className="rounded-full bg-[#eee5d9] px-3 py-2 text-muted">1. Keranjang</button>
+        <span className="h-px w-4 bg-gold sm:w-8" />
+        <span className={`rounded-full px-3 py-2 ${checkoutStep === "delivery" ? "bg-maroon text-white" : "bg-[#eee5d9] text-muted"}`}>2. Pengiriman</span>
+        <span className="h-px w-8 bg-gold" />
+        <span className={`rounded-full px-3 py-2 ${checkoutStep === "payment" ? "bg-maroon text-white" : "bg-[#eee5d9] text-muted"}`}>3. Pembayaran</span>
+      </div>
       {stockError && <p role="alert" className="mb-4 rounded-xl border border-[#b34a18]/30 bg-[#fff1e8] px-4 py-3 text-xs font-semibold text-[#9a3811]">{stockError}</p>}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(360px,.7fr)]">
-      <div className="space-y-4">
-      <section className="rounded-2xl border border-[#efe5d8] bg-card p-4 lg:p-6">
-        <div className="flex items-center justify-between"><p className="text-base font-bold">Ringkasan pesanan</p><button className="text-xs font-bold text-maroon" onClick={() => setScreen("cart")}>Ubah keranjang</button></div>
-        {catalogItems.filter((item) => cart[item.id]).map((item) => <div key={item.id} className="mt-3 flex justify-between text-sm"><span>{cart[item.id]}× {item.name}</span><b>{formatRupiah(item.price * cart[item.id])}</b></div>)}
-        <div className="mt-3 border-t border-dashed border-[#dfd3c4] pt-3"><PricingBreakdownRows pricing={orderPricing} compact /></div>
-      </section>
-      <section className="rounded-2xl border border-[#efe5d8] bg-card p-4 lg:p-6">
-        <p className="mb-3 text-sm font-bold">Pilih Layanan</p>
-        {(["Pickup", "Delivery"] as const).map((item) => <button key={item} onClick={() => setService(item)} className={`mb-2 flex w-full items-center justify-between rounded-xl border p-3 text-left ${service === item ? "border-maroon bg-[#fff7ed]" : "border-[#eadfd1] bg-white"}`}><span><b className="block text-xs">{item === "Pickup" ? "Ambil di konter" : "Diantar kurir toko"}</b><small className="mt-1 block text-[10px] text-muted">{item === "Pickup" ? "Siap 10–15 menit • Gratis" : "Maks. 3 km • Rp 7.500"}</small></span><span className={`grid h-5 w-5 place-items-center rounded-full border ${service === item ? "border-maroon bg-maroon text-white" : "border-[#cfc3b5]"}`}>{service === item && <Check size={12} />}</span></button>)}
-        {service === "Delivery" && <div className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-[#f8f2e9] p-3 text-[10px]"><span className="min-w-0"><MapPin size={13} className="mr-1 inline text-maroon" /><b className="mr-1">{currentAddress?.label ?? "Alamat pengiriman"}:</b>{currentAddress?.street ?? "Tambahkan alamat pengiriman"}<small className={`mt-1 block ${addressDistance <= 3 ? "text-[#1e7e34]" : "text-[#8a5c00]"}`}>Jarak {addressDistance.toFixed(1)} km dari outlet {addressDistance <= 3 ? "• Kurir toko tersedia" : "• Gunakan ShopeeFood / GrabFood"}</small></span><button onClick={() => setScreen("addresses")} className="shrink-0 font-bold text-maroon">Ubah</button></div>}
-      </section>
-      <section className="rounded-2xl border border-[#efe5d8] bg-card p-4 lg:p-6">
-        <p className="mb-3 text-sm font-bold">Luar Jangkauan Kurir Toko (&gt; 3 km) atau Pakai Promo Ongkir? Pesan via:</p>
-        <div className="grid grid-cols-2 gap-2">
-          <button onClick={() => setPartner("ShopeeFood")} className="flex min-h-[76px] items-center gap-2 rounded-xl border border-[#f3c6b7] bg-[#fff5f1] px-2 py-3 text-left">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EE4D2D]"><svg viewBox="0 0 32 32" className="h-6 w-6" fill="none" aria-hidden="true"><path d="M8 11h16l-1.2 16H9.2L8 11Z" stroke="white" strokeWidth="2" strokeLinejoin="round"/><path d="M12 12V9a4 4 0 0 1 8 0v3M13 18v5m0-5-2-2m2 2 2-2m4 2v5m0-5c2-1 2-3 0-3s-2 2 0 3Z" stroke="white" strokeWidth="1.7" strokeLinecap="round"/></svg></span>
-            <span><b className="block text-[11px] font-extrabold text-[#d84023]">ShopeeFood</b><small className="mt-1 block text-[9px] text-muted">Pesan via aplikasi</small></span>
-          </button>
-          <button onClick={() => setPartner("GrabFood")} className="flex min-h-[76px] items-center gap-2 rounded-xl border border-[#bfe1c8] bg-[#f1fbf3] px-2 py-3 text-left">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#00B14F]"><svg viewBox="0 0 32 32" className="h-6 w-6" fill="none" aria-hidden="true"><path d="M10 6v8m4-8v8m-8-8v7a6 6 0 0 0 6 6v7m10-20v20m0-20c-4 3-5 8-5 12h5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
-            <span><b className="block text-[11px] font-extrabold text-[#008e40]">GrabFood</b><small className="mt-1 block text-[9px] text-muted">Pesan via aplikasi</small></span>
-          </button>
+      <AnimatePresence mode="wait" initial={false}>
+      {checkoutStep === "delivery" ? <motion.section key="delivery-step" initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 18 }} transition={{ duration: .25 }} className="mx-auto max-w-3xl rounded-2xl border border-[#efe5d8] bg-card p-4 shadow-sm sm:p-6">
+        <h1 className="text-lg font-extrabold text-maroon">Pilih Metode Pengiriman</h1>
+        <p className="mt-1 text-xs text-muted">Pilih ambil langsung atau lanjutkan pesanan melalui aplikasi partner.</p>
+        <motion.div variants={staggeredOptions} initial="hidden" animate="visible" className="mt-5 grid gap-3 sm:grid-cols-2">
+        <motion.button variants={staggeredOption} onClick={() => setService("Pickup")} className="flex w-full items-start justify-between rounded-2xl border-2 border-maroon bg-[#fff8ed] p-4 text-left sm:col-span-2">
+          <span><b className="block text-sm">Pick Up di Toko</b><small className="mt-1 block text-xs text-muted">Gratis • Ambil langsung di Outlet Ren Jia Bondowoso</small></span>
+          <span className="grid h-5 w-5 place-items-center rounded-full border border-maroon bg-maroon text-white"><Check size={12} /></span>
+        </motion.button>
+          {(["ShopeeFood", "GrabFood"] as const).map((name) => <motion.button variants={staggeredOption} key={name} onClick={() => setPartner(name)} className="flex min-h-20 items-center justify-between rounded-2xl border border-[#eadfd1] bg-white p-4 text-left hover:border-gold">
+            <span className="flex items-center gap-3">
+              <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl text-white ${name === "GrabFood" ? "bg-[#00A84F]" : "bg-[#EE4D2D]"}`}><ShoppingBag size={22} /></span>
+              <span><b className="block text-sm">{`Order via ${name}`}</b><small className="mt-1 block text-[10px] text-muted">Buka toko Ren Jia di {name}</small></span>
+            </span>
+            <ChevronRight size={18} className="text-maroon" />
+          </motion.button>)}
+        </motion.div>
+        <button onClick={() => { setService("Pickup"); setCheckoutStep("payment"); }} className="mt-5 w-full rounded-xl bg-maroon py-3.5 text-sm font-bold text-white">Lanjut ke Pembayaran <ChevronRight className="ml-1 inline" size={17} /></button>
+      </motion.section> : <motion.div key="payment-step" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -18 }} transition={{ duration: .25 }} className="grid items-start gap-5 lg:grid-cols-[1.05fr_.95fr]">
+        <section className="rounded-2xl border border-[#efe5d8] bg-card p-4 sm:p-6">
+          <div className="flex items-start justify-between gap-3"><div><h1 className="text-lg font-extrabold text-maroon">Halaman Pembayaran</h1><p className="mt-1 text-xs text-muted">Pick Up di Toko • Gratis</p></div><button onClick={() => setCheckoutStep("delivery")} className="text-xs font-bold text-maroon">Ubah</button></div>
+          <div className="mt-4 rounded-xl bg-[#f7f1e8] p-3 text-xs"><p><b>Customer Username:</b> {userSession?.name ?? "Pelanggan Ren Jia"}</p><p className="mt-1"><b>Pick Up di Toko:</b> Outlet Ren Jia Bondowoso</p></div>
+          <motion.div variants={staggeredOptions} initial="hidden" animate="visible" className="mt-4">{paymentItems}</motion.div>
+          <motion.div variants={staggeredOptions} initial="hidden" animate="visible" className="mt-3 border-t border-dashed border-[#dfd3c4] pt-2"><PricingBreakdownRows pricing={orderPricing} compact /></motion.div>
+        </section>
+        <div className="space-y-4">
+          <section className="rounded-2xl border border-[#efe5d8] bg-card p-4 sm:p-6">
+            <h2 className="mb-2 text-sm font-extrabold">Pilih Metode Pembayaran</h2>
+            <motion.div variants={staggeredOptions} initial="hidden" animate="visible">
+            {checkoutPaymentOptions.map((method) => {
+              const connected = connectedPayments.find((item) => method === (item.kind === "bank" ? `${item.provider} Virtual Account` : item.provider));
+              const locked = method === "E-Wallet" ? wallets.length === 0 : method === "Transfer Bank VA" && banks.length === 0;
+              const selected = connected
+                ? payment === (connected.kind === "bank" ? `${connected.provider} Virtual Account` : connected.provider)
+                : method === "E-Wallet"
+                  ? wallets.some((wallet) => payment === wallet.provider)
+                  : method === "Transfer Bank VA"
+                    ? banks.some((bank) => payment === `${bank.provider} Virtual Account`)
+                    : payment === method;
+              return <motion.button variants={staggeredOption} key={method} disabled={locked} onClick={() => chooseCheckoutPayment(method)} className={`flex w-full items-center justify-between border-b border-[#f1e9df] px-2 py-3 text-left last:border-0 ${selected ? "bg-[#fff8e8]" : ""} ${locked ? "cursor-not-allowed opacity-75" : ""}`}>
+                <span className="flex min-w-0 items-center gap-2 text-xs">{connected ? <PaymentBrandBadge brand={connected.provider} /> : method === "E-Wallet" ? <PaymentBrandGroup brands={walletProviders} /> : method === "Transfer Bank VA" ? <PaymentBrandGroup brands={bankProviders} /> : <span className="grid h-9 w-12 shrink-0 place-items-center rounded-lg bg-maroon text-[9px] font-extrabold text-white">QRIS</span>}<span>{method}</span></span>
+                {locked ? <span className="rounded-full bg-[#eee8df] px-2 py-1 text-[9px] font-bold text-muted">Belum Ditambahkan</span> : <span className={`grid h-[18px] w-[18px] place-items-center rounded-full border ${selected ? "border-maroon bg-maroon text-white" : "border-[#cfc3b5]"}`}>{selected && <Check size={11} />}</span>}
+              </motion.button>;
+            })}
+            </motion.div>
+            <button onClick={() => setScreen("payments")} className="mt-3 w-full rounded-xl border border-dashed border-maroon/50 bg-white py-2.5 text-xs font-bold text-maroon">+ Tambah E-Wallet / Bank</button>
+            {payment === "QRIS" && <QrisCard failed={qrisImageFailed} onError={() => setQrisImageFailed(true)} />}
+          </section>
+          <section className="rounded-2xl border border-[#efe5d8] bg-card p-4 sm:p-6">
+            <motion.div variants={staggeredOptions} initial="hidden" animate="visible"><PricingBreakdownRows pricing={orderPricing} /></motion.div>
+            <div className="mt-5"><CheckoutSlider total={total} onComplete={handleSwipeComplete} processing={processingPayment} resetKey={sliderResetKey} /><p className="mt-2 text-center text-[10px] text-muted">{processingPayment ? "Memproses pesanan..." : "Geser tombol ke kanan untuk membayar"}</p></div>
+          </section>
         </div>
-      </section>
-      </div>
-      <aside className="space-y-4 lg:sticky lg:top-28">
-      <section className="rounded-2xl border border-[#efe5d8] bg-card p-4 lg:p-6">
-        <p className="mb-3 text-sm font-bold">Pilih Metode Pembayaran</p>
-        {checkoutPaymentOptions.map((method) => {
-          const connected = connectedPayments.find((item) => method === (item.kind === "bank" ? `${item.provider} Virtual Account` : item.provider));
-          return <button key={method} onClick={() => setPayment(method)} className={`flex w-full items-center justify-between rounded-lg border-b border-[#f1e9df] px-2 py-3 last:border-0 ${payment === method ? "bg-[#fff8e8]" : ""}`}>
-            <span className="flex min-w-0 items-center gap-2 text-xs">{connected ? <PaymentBrandBadge brand={connected.provider} /> : method === "E-Wallet" ? <PaymentBrandGroup brands={walletProviders} /> : method === "Transfer Bank VA" ? <PaymentBrandGroup brands={bankProviders} /> : <span className="grid h-9 w-12 shrink-0 place-items-center rounded-lg bg-maroon text-[9px] font-extrabold text-white">{method === "QRIS" ? "QRIS" : "COD"}</span>}<span>{method}</span></span>
-            <span className={`grid h-[18px] w-[18px] place-items-center rounded-full border ${payment === method ? "border-maroon bg-maroon text-white" : "border-[#cfc3b5]"}`}>{payment === method && <Check size={11} />}</span>
-          </button>;
-        })}
-        {connectedPayments.length === 0 && <button onClick={() => setScreen("payments")} className="mt-2 text-left text-[10px] font-bold text-maroon">+ Tambah E-Wallet / Bank</button>}
-        {payment === "QRIS" && <QrisCard failed={qrisImageFailed} onError={() => setQrisImageFailed(true)} />}
-      </section>
-      <section className="rounded-2xl border border-[#efe5d8] bg-card p-4 lg:p-6"><PricingBreakdownRows pricing={orderPricing} /><div className="mt-5"><CheckoutSlider total={total} onComplete={handleSwipeComplete} processing={processingPayment} resetKey={sliderResetKey} /><p className="mt-2 text-center text-[10px] text-muted">{processingPayment ? "Pembayaran sedang diproses..." : "Geser tombol ke kanan untuk membayar"}</p></div></section>
-      </aside>
-      </div>
+      </motion.div>}
+      </AnimatePresence>
       <AnimatePresence>
-        {paymentConfirmationOpen && <motion.div
-          key="payment-confirmation"
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={cancelPaymentConfirmation}
-        >
-          <motion.section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="payment-confirmation-title"
-            onClick={(event) => event.stopPropagation()}
-            initial={{ opacity: 0, y: 20, scale: .96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 16, scale: .98 }}
-            transition={{ type: "spring", damping: 26 }}
-            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-gold bg-card p-5 shadow-2xl sm:p-7"
-          >
-            <h2 id="payment-confirmation-title" className="text-center text-xl font-extrabold text-maroon">{payment === "QRIS" ? "Konfirmasi Pembayaran QRIS" : "Konfirmasi Pembayaran"}</h2>
-            <p className="mt-1 text-center text-xs text-muted">Pastikan pembayaranmu sudah dilakukan sebelum melanjutkan.</p>
+        {paymentConfirmationOpen && <motion.div key="payment-confirmation" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={cancelPaymentConfirmation}>
+          <motion.section role="dialog" aria-modal="true" aria-labelledby="payment-confirmation-title" onClick={(event) => event.stopPropagation()} initial={{ opacity: 0, y: 20, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: .98 }} transition={{ type: "spring", damping: 26 }} className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-gold bg-card p-5 shadow-2xl sm:p-6">
+            <h2 id="payment-confirmation-title" className="text-center text-lg font-extrabold text-maroon">{payment === "QRIS" ? "Konfirmasi Pesanan & Pembayaran QRIS" : "Konfirmasi Pembayaran"}</h2>
+            <p className="mt-1 text-center text-xs text-muted">Pastikan rincian pesanan sudah benar sebelum melanjutkan.</p>
             {payment === "QRIS" ? <>
-              <QrisCard failed={qrisImageFailed} onError={() => setQrisImageFailed(true)} />
-              <p className="mt-3 text-center text-[10px] font-extrabold tracking-wide text-espresso">REN JIA ORDER • BONDOWOSO</p>
-              <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-[#f7f0e5] p-3 text-xs"><span className="text-muted">Total pembayaran, termasuk Pajak Pembelian 10%</span><b className="shrink-0 text-maroon">{formatRupiah(total)}</b></div>
-              <p className={`mt-3 text-center text-xs font-bold ${qrisCountdown ? "text-muted" : "text-[#b3261e]"}`}>{qrisCountdown ? `Kode berlaku ${String(Math.floor(qrisCountdown / 60)).padStart(2, "0")}:${String(qrisCountdown % 60).padStart(2, "0")}` : "Kode QRIS telah kedaluwarsa."}</p>
+              {qrisImageFailed
+                ? <div className="mx-auto mt-4 grid aspect-square w-full max-w-[360px] place-items-center rounded-2xl border-2 border-[#D4AF37] bg-white p-6 text-center shadow-md"><div><p className="text-base font-bold text-maroon">QRIS Ren Jia</p><p className="mt-2 text-xs text-muted">QRIS tidak dapat dimuat. Silakan coba lagi atau hubungi outlet.</p></div></div>
+                : <img src="/images/qris-renjia.png?v=4" alt="Kode QRIS resmi Ren Jia Bondowoso" onError={() => setQrisImageFailed(true)} className="mx-auto mt-4 aspect-square w-full max-w-[360px] rounded-2xl border-2 border-[#D4AF37] bg-white object-contain p-3 shadow-md" />}
+              <section className="mt-4 rounded-xl border border-[#eee2d5] bg-white p-3">
+                <h3 className="mb-2 text-xs font-extrabold text-maroon">Konfirmasi Rincian Pesanan</h3>
+                <p className="text-[11px]"><b>Customer Username:</b> {userSession?.name ?? "Pelanggan Ren Jia"}</p>
+                <p className="mt-1 text-[11px]"><b>Pengiriman:</b> Pick Up di Toko</p>
+                <div className="my-2 border-t border-dashed border-[#dfd3c4]" />
+                {paymentItems}
+                <div className="mt-2 border-t border-dashed border-[#dfd3c4] pt-2"><PricingBreakdownRows pricing={orderPricing} compact /></div>
+              </section>
             </> : <>
-              <div className="mt-5 rounded-2xl border border-gold bg-[#fffaf0] p-4">
-                <p className="text-center text-[10px] font-bold uppercase tracking-wider text-muted">{confirmationBank} Virtual Account</p>
-                <p className="mt-2 break-all text-center text-lg font-extrabold tracking-wider text-maroon">{virtualAccountNumber}</p>
-                <button onClick={copyVirtualAccount} className="mx-auto mt-3 flex items-center gap-2 rounded-full border border-gold px-4 py-2 text-xs font-bold text-maroon"><Copy size={14} />Salin Nomor VA</button>
-                {clipboardMessage && <p role="status" className="mt-2 text-center text-[10px] text-muted">{clipboardMessage}</p>}
-              </div>
-              <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-[#f7f0e5] p-3 text-xs"><span className="text-muted">Total pembayaran, termasuk Pajak Pembelian 10%</span><b className="shrink-0 text-maroon">{formatRupiah(total)}</b></div>
+              <div className="mt-5 rounded-2xl border border-gold bg-[#fffaf0] p-4"><p className="text-center text-[10px] font-bold uppercase tracking-wider text-muted">{confirmationBank} Virtual Account</p><p className="mt-2 break-all text-center text-lg font-extrabold tracking-wider text-maroon">{virtualAccountNumber}</p><button onClick={copyVirtualAccount} className="mx-auto mt-3 flex items-center gap-2 rounded-full border border-gold px-4 py-2 text-xs font-bold text-maroon"><Copy size={14} />Salin Nomor VA</button>{clipboardMessage && <p role="status" className="mt-2 text-center text-[10px] text-muted">{clipboardMessage}</p>}</div>
+              <div className="mt-4"><PricingBreakdownRows pricing={orderPricing} compact /></div>
             </>}
-            <button disabled={payment === "QRIS" && qrisCountdown === 0} onClick={() => { setPaymentConfirmationOpen(false); payNow(); }} className="mt-5 w-full rounded-xl bg-maroon py-3.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Saya Sudah Bayar</button>
+            <button onClick={startPaymentVerification} disabled={paymentVerificationSeconds !== null} className="mt-4 w-full rounded-xl bg-maroon py-3.5 text-sm font-bold text-white disabled:opacity-60">Saya Sudah Bayar</button>
             <button onClick={cancelPaymentConfirmation} className="mt-2 w-full rounded-xl border border-gold py-3 text-sm font-bold text-maroon">Batalkan</button>
           </motion.section>
         </motion.div>}
       </AnimatePresence>
-      <AnimatePresence>{partner && <motion.div className="fixed inset-0 z-40 flex items-end justify-center bg-black/45 p-0 lg:items-center lg:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setPartner(null)}><motion.div role="dialog" aria-modal="true" aria-labelledby="partner-modal-title" onClick={(event) => event.stopPropagation()} initial={{ y: 80, opacity: 0, scale: .96 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 60, opacity: 0 }} transition={{ type: "spring", damping: 26 }} className="relative w-full max-w-[480px] rounded-t-[28px] bg-[#fffdf9] px-6 pb-8 pt-5 shadow-2xl lg:rounded-3xl"><button aria-label="Tutup" onClick={() => setPartner(null)} className="absolute right-5 top-5 grid h-9 w-9 place-items-center rounded-full bg-[#f3ece3]"><X size={18} /></button><div className={`mx-auto grid h-14 w-14 place-items-center rounded-2xl ${partner === "GrabFood" ? "bg-[#00B14F]" : "bg-[#EE4D2D]"}`}><svg viewBox="0 0 32 32" className="h-8 w-8" fill="none" aria-hidden="true">{partner === "GrabFood" ? <path d="M10 5v8m4-8v8m-8-8v7a6 6 0 0 0 6 6v8m10-21v21m0-21c-4 3-5 8-5 12h5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /> : <><path d="M7 11h18l-1 16H8L7 11Z" stroke="white" strokeWidth="2" strokeLinejoin="round"/><path d="M12 12V9a4 4 0 0 1 8 0v3m-7 6v5m0-5-2-2m2 2 2-2" stroke="white" strokeWidth="2" strokeLinecap="round"/></>}</svg></div><h3 id="partner-modal-title" className="mt-3 text-center text-lg font-extrabold">{partner}</h3><p className="mt-1 text-center text-xs text-muted">Lanjutkan pesanan Ren Jia melalui aplikasi {partner}.</p><div className="mt-5 rounded-xl bg-[#f8f2e9] p-4 text-xs leading-relaxed"><b>Pesan dengan promo dan pilihan kurir yang lebih luas.</b><p className="mt-1 text-muted">Ketersediaan layanan dan ongkos kirim akan ditampilkan di aplikasi {partner}.</p></div><a href={partner === "GrabFood" ? "https://food.grab.com/" : "https://shopee.co.id/m/shopeefood"} target="_blank" rel="noreferrer" className="mt-5 block rounded-xl bg-maroon py-3.5 text-center text-sm font-bold text-white">Lanjutkan ke Aplikasi <ChevronRight size={16} className="ml-1 inline" /></a><button onClick={() => setPartner(null)} className="mt-2 w-full rounded-xl py-3 text-sm font-bold text-muted">Kembali</button></motion.div></motion.div>}</AnimatePresence>
-    </main>;
-  }
-
-  function renderProductDetail() {
-    if (!selectedProduct) return <AnimatePresence />;
-    const product = selectedProduct;
-    const addableStock = getCartAvailableStock(stock, cart, product.id);
-    const availableStock = (cart[product.id] ?? 0) + addableStock;
-    const outOfStock = availableStock === 0;
-    function addProduct(buyNow: boolean) {
-      if (outOfStock || detailQuantity > addableStock) {
-        setToast(outOfStock ? "Menu ini sedang habis." : `Stok yang dapat ditambahkan ${addableStock} porsi.`);
-        window.setTimeout(() => setToast(""), 2400);
-        return;
-      }
-      setQuantity(product.id, (cart[product.id] ?? 0) + detailQuantity);
-      setNote(product.id, detailNote.trim());
-      setSelectedProduct(null);
-      setToast("Berhasil ditambahkan ke keranjang!");
-      window.setTimeout(() => setToast(""), 2600);
-      if (buyNow) setScreen("checkout");
-    }
-    return <AnimatePresence>
-      <motion.div key="product-detail-overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 lg:items-center lg:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSelectedProduct(null)}>
-        <motion.section role="dialog" aria-modal="true" aria-labelledby="product-detail-title" onClick={(event) => event.stopPropagation()} initial={{ y: 80, opacity: 0, scale: .97 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 70, opacity: 0, scale: .98 }} transition={{ type: "spring", damping: 27, stiffness: 260 }} className="relative max-h-[92dvh] w-full max-w-4xl overflow-auto rounded-t-[28px] bg-card shadow-2xl lg:grid lg:grid-cols-2 lg:rounded-3xl">
-          <button aria-label="Tutup detail produk" onClick={() => setSelectedProduct(null)} className="absolute right-4 top-4 z-10 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-espresso shadow"><X size={19} /></button>
-          <div className="relative h-56 shrink-0 overflow-hidden lg:h-full lg:min-h-[560px]"><MenuProductImage item={product} sizes="(max-width: 1023px) 100vw, 50vw" className="" />{product.badge && <span className={`absolute bottom-4 left-4 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-extrabold ${product.category === "Paket Bundling" ? "border border-gold bg-gold text-maroon" : product.accent === "chili" ? "border border-[#f3b77b]/70 bg-[#9a4328] text-white" : "bg-gold text-maroon"}`}>{product.accent === "chili" && <Flame size={13} className="text-[#ffd08a]" />}{product.badge}</span>}</div>
-          <div className="p-5 sm:p-7 lg:flex lg:flex-col lg:justify-center lg:p-10">
-            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-maroon">{product.category}</p>
-            <h2 id="product-detail-title" className="mt-1 text-2xl font-extrabold text-espresso">{product.name}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted">{product.description}</p>
-            <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full border border-gold/60 bg-[#fff9e9] px-3 py-1.5 text-xs font-semibold text-maroon">{product.portion}</span><span className="rounded-full bg-[#f2ece4] px-3 py-1.5 text-xs text-muted">Dimasak saat dipesan</span></div>
-            <p className={`mt-2 text-xs font-extrabold ${outOfStock ? "text-maroon" : availableStock <= 2 ? "text-[#b34a18]" : "text-active"}`}>{outOfStock ? "Stok Habis" : availableStock <= 2 ? `Sisa ${availableStock} Porsi!` : `Stok tersedia • ${availableStock} porsi`}</p>
-            <div className="mt-4 rounded-xl bg-[#f7f1e8] p-3 text-xs leading-relaxed text-muted"><b className="text-espresso">Saran penyajian</b><p className="mt-1">{product.servingTip}</p></div>
-            <div className="mt-5 flex items-center justify-between"><span className="flex flex-col"><b className="text-lg font-extrabold text-maroon">{formatRupiah(product.price * detailQuantity)}</b>{product.normalPrice !== undefined && <del className="text-xs text-muted">{formatRupiah(product.normalPrice * detailQuantity)}</del>}</span><div className="flex items-center gap-3 rounded-full border border-[#eadfd1] bg-white p-1"><button aria-label="Kurangi jumlah produk" onClick={() => setDetailQuantity((qty) => Math.max(1, qty - 1))} className="grid h-8 w-8 place-items-center rounded-full text-maroon"><Minus size={15} /></button><span className="min-w-4 text-center text-sm font-bold">{detailQuantity}</span><button aria-label="Tambah jumlah produk" disabled={addableStock === 0 || detailQuantity >= addableStock} onClick={() => setDetailQuantity((qty) => Math.min(addableStock, qty + 1))} className="grid h-8 w-8 place-items-center rounded-full bg-maroon text-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={15} /></button></div></div>
-            <label className="mt-4 block text-xs font-semibold text-espresso">Catatan pesanan<input value={detailNote} onChange={(event) => setDetailNote(event.target.value)} placeholder="Contoh: Chili Oil dipisah" className="mt-1.5 h-11 w-full rounded-xl border border-[#e7d9ca] bg-white px-3 text-xs outline-none focus:border-gold" /></label>
-            <div className="mt-5 grid gap-2 sm:grid-cols-2"><motion.button disabled={addableStock === 0 || detailQuantity > addableStock} whileHover={{ y: -2 }} whileTap={{ scale: .96 }} onClick={() => addProduct(false)} className="rounded-xl border border-maroon py-3 text-sm font-bold text-maroon disabled:cursor-not-allowed disabled:opacity-40">+ Tambah ke Keranjang</motion.button><motion.button disabled={addableStock === 0 || detailQuantity > addableStock} whileHover={{ y: -2 }} whileTap={{ scale: .96 }} onClick={() => addProduct(true)} className="rounded-xl bg-maroon py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">Beli Sekarang</motion.button></div>
-            <ProductReviewsSection item={product} customerReviews={reviews} />
-          </div>
+      <AnimatePresence>{paymentVerificationSeconds !== null && <motion.div key="payment-verification" role="dialog" aria-modal="true" aria-labelledby="payment-verification-title" className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.section className="w-full max-w-sm rounded-3xl border border-gold bg-card p-6 text-center shadow-2xl" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}>
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-[#eadfc7] border-t-maroon" />
+          <h2 id="payment-verification-title" className="mt-4 text-lg font-extrabold text-maroon">Verifikasi Pembayaran</h2>
+          <p className="mt-2 text-sm text-muted">Verifikasi pembayaran sedang berlangsung.</p>
+          <p role="status" aria-live="polite" className="mt-4 rounded-xl bg-[#fff8e8] px-4 py-3 text-sm font-bold text-maroon">Mohon tunggu {paymentVerificationSeconds} detik</p>
         </motion.section>
-      </motion.div>
-    </AnimatePresence>;
+      </motion.div>}</AnimatePresence>
+      <AnimatePresence>{partner && <motion.div className="fixed inset-0 z-40 flex items-end justify-center bg-black/45 p-0 lg:items-center lg:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setPartner(null)}>
+        <motion.div role="dialog" aria-modal="true" aria-labelledby="partner-modal-title" onClick={(event) => event.stopPropagation()} initial={{ y: 80, opacity: 0, scale: .96 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 60, opacity: 0 }} transition={{ type: "spring", damping: 26 }} className="relative w-full max-w-[480px] rounded-t-[28px] bg-[#fffdf9] px-6 pb-8 pt-5 shadow-2xl lg:rounded-3xl">
+          <button aria-label="Tutup" onClick={() => setPartner(null)} className="absolute right-5 top-5 grid h-9 w-9 place-items-center rounded-full bg-[#f3ece3]"><X size={18} /></button>
+          <div className={`mx-auto mt-3 grid h-16 w-16 place-items-center rounded-2xl text-white shadow-md ${partner === "GrabFood" ? "bg-[#00A84F]" : "bg-[#EE4D2D]"}`}><ShoppingBag size={30} /></div>
+          <h2 id="partner-modal-title" className="mt-3 text-center text-lg font-extrabold">{partner}</h2>
+          <div className="mt-4 rounded-xl bg-[#f8f2e9] p-4 text-center">
+            <p className="text-sm font-bold text-espresso">Apakah ingin melanjutkan pesanan melalui toko Ren Jia di {partner}?</p>
+            <p className="mt-2 text-xs text-muted">Kamu akan diarahkan ke aplikasi {partner} untuk melanjutkan pemesanan.</p>
+          </div>
+          <a href={partner === "GrabFood" ? "https://food.grab.com/" : "https://shopee.co.id/m/shopeefood"} target="_blank" rel="noreferrer" className="mt-4 block rounded-xl bg-maroon py-3.5 text-center text-sm font-bold text-white">Ya, lanjutkan ke {partner} <ChevronRight size={16} className="ml-1 inline" /></a>
+          <button onClick={() => setPartner(null)} className="mt-2 w-full rounded-xl py-3 text-sm font-bold text-muted">Kembali</button>
+        </motion.div>
+      </motion.div>}</AnimatePresence>
+    </main>;
   }
 
   function renderNotifications() {
     if (!notificationsOpen) return <AnimatePresence />;
     const currentStatus = activeOrder ? ["Pesanan sudah diterima oleh outlet.", "Xiaolongbao sedang dikukus.", "Pesanan siap diambil atau diantar.", "Pesanan selesai. Selamat menikmati!"][activeOrder.step - 1] : "Pesan sekarang dan pantau status pesananmu di sini.";
     const notifications = [
-      { title: "Promo Hangat!", body: "Gratis Chili Oil untuk pembelian 2 porsi Xiaolongbao.", time: "Baru saja", icon: Gift },
-      { title: "Kurir Toko Bondowoso", body: "Kurir siap mengantar pesanan hingga jarak 3 km.", time: "10 menit lalu", icon: MapPin },
+      { title: "Promo Hangat!", body: "Gratis Chili Oil Ekstra untuk pembelian 2 porsi Xiaolongbao.", time: "Baru saja", icon: Gift },
       { title: activeOrder ? `Pesanan ${activeOrder.queue}` : "Kabar dari Ren Jia", body: currentStatus, time: "Pembaruan pesanan", icon: Clock3 },
     ];
     return <AnimatePresence>
@@ -939,7 +1017,7 @@ export default function CustomerApp() {
   }
 
   function renderTracking() {
-    const steps = ["Pesanan Diterima", "Sedang Dikukus", "Siap Diambil / Diantar", "Selesai"];
+    const steps = ["Pesanan Diterima", "Sedang Dikukus", "Siap Diambil", "Selesai"];
     if (!selectedOrder) {
       const activeOrders = customerOrders.filter((order) => order.step < 4);
       const historyOrders = customerOrders.filter((order) => order.step >= 4);
@@ -959,7 +1037,7 @@ export default function CustomerApp() {
         const status = steps[order.step - 1] ?? steps[0];
         const itemCount = order.lines.reduce((sum, item) => sum + item.quantity, 0);
         return <motion.button key={order.id} whileHover={{ y: -2 }} whileTap={{ scale: .99 }} onClick={() => setSelectedOrderId(order.id)} className="mb-2 flex w-full items-center gap-3 rounded-2xl border border-[#eadfce] bg-card p-4 text-left shadow-sm">
-          <TrackingIllustration step={order.step} service={order.service} />
+          <TrackingIllustration step={order.step} />
           <span className="min-w-0 flex-1"><b className="block text-xs text-maroon">{order.id}</b><span className="mt-1 block truncate text-[10px] text-espresso">{itemCount} item • {order.service} • {order.queue}</span><span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[9px] font-bold ${order.step >= 4 ? "bg-[#eaf5e9] text-[#1e7e34]" : "bg-[#fff1d2] text-[#8a5c00]"}`}>{status}</span></span>
           <ChevronRight size={18} className="shrink-0 text-muted" />
         </motion.button>;
@@ -978,7 +1056,7 @@ export default function CustomerApp() {
     const order = selectedOrder;
     const current = Math.min(4, Math.max(1, order.step));
     const orderPricing = order.pricing;
-    const statusMessage = ["Pesanan diterima dan sedang disiapkan.", "Xiaolongbao sedang dikukus fresh.", "Pesanan siap diambil atau diantar.", "Pesanan selesai. Selamat menikmati!"][current - 1];
+    const statusMessage = ["Pesanan diterima dan sedang disiapkan.", "Xiaolongbao sedang dikukus fresh.", "Pesanan siap diambil.", "Pesanan selesai. Selamat menikmati!"][current - 1];
     return <main className="mx-auto w-full max-w-4xl px-4 pb-36 pt-5 lg:px-8 lg:pb-16 lg:pt-8">
       <button onClick={() => setSelectedOrderId(null)} className="mb-4 inline-flex items-center gap-2 text-xs font-bold text-maroon"><ArrowLeft size={16} />Kembali ke Pesanan Saya</button>
       <div className="flex items-center gap-3 rounded-2xl border border-gold bg-[#fff0c8] p-4 text-maroon"><span className="relative grid h-10 w-10 place-items-center rounded-full bg-maroon text-white"><span className="absolute h-9 w-9 animate-ping rounded-full bg-gold/35" /><Bell size={17} /></span><div><b className="text-xs">{statusMessage}</b><p className="mt-1 text-[10px] text-[#7d5d24]">{current < 3 ? "Status diperbarui otomatis setiap 5 detik." : current === 3 ? "Pesanan menunggu konfirmasi setelah diterima." : "Pesanan ini sudah selesai."}</p></div></div>
@@ -994,7 +1072,7 @@ export default function CustomerApp() {
           <div className="mt-2 border-t border-dashed border-[#d6cabb] pt-2"><PricingBreakdownRows pricing={orderPricing} compact /></div>
         </div>
         <h2 className="mb-2 mt-4 text-sm font-extrabold">Perjalanan Pesanan</h2>
-        <div className="relative">
+        <motion.div variants={staggeredOptions} initial="hidden" animate="visible" className="relative">
           <span aria-hidden="true" className="absolute bottom-10 left-[13px] top-10 w-0.5 bg-[#e2d9ce]" />
           <motion.span
             aria-hidden="true"
@@ -1007,12 +1085,12 @@ export default function CustomerApp() {
           const number = index + 1;
           const complete = number < current;
           const active = number === current;
-          return <div key={step} className="relative z-[1] flex h-20 items-center gap-3">
+          return <motion.div variants={staggeredOption} key={step} className="relative z-[1] flex h-20 items-center gap-3">
             <span className={`relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full ${number === 4 && current === 4 ? "bg-gold text-maroon" : complete ? "bg-active text-white" : active ? "border-2 border-gold bg-maroon text-white" : "border border-[#d4c9ba] bg-white text-muted"}`}>{complete || number === 4 && current === 4 ? <Check size={14} /> : active ? <span className="h-2 w-2 rounded-full bg-gold" /> : <span className="h-2 w-2 rounded-full bg-[#d4c9ba]" />}{active && <motion.span className="absolute -inset-1 rounded-full border-2 border-gold" animate={{ scale: [1, 1.45, 1], opacity: [.7, 0, .7] }} transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }} />}</span>
-            <TrackingIllustration step={number} service={order.service} />
-            <div className="min-w-0 flex-1"><p className={`text-xs font-bold ${active || complete ? "text-espresso" : "text-muted"}`}>{step}{active && number === 2 && <span className="ml-2 inline-flex items-end gap-1 align-middle">{[0, 1, 2].map((line) => <i key={line} className="steam h-3 w-1 rounded-full bg-gold/80" />)}</span>}</p>{active && number === 3 && <p className="mt-1 text-[10px] text-muted">{order.service === "Pickup" ? "Pesanan siap diambil di konter." : "Kurir toko segera mengantar pesanan."}</p>}</div>
-          </div>;
-        })}</div>
+            <TrackingIllustration step={number} />
+            <div className="min-w-0 flex-1"><p className={`text-xs font-bold ${active || complete ? "text-espresso" : "text-muted"}`}>{step}{active && number === 2 && <span className="ml-2 inline-flex items-end gap-1 align-middle">{[0, 1, 2].map((line) => <i key={line} className="steam h-3 w-1 rounded-full bg-gold/80" />)}</span>}</p>{active && number === 3 && <p className="mt-1 text-[10px] text-muted">Pesanan siap diambil di konter.</p>}</div>
+          </motion.div>;
+        })}</motion.div>
       </section>
       {current === 3 && <motion.button whileHover={{ y: -2 }} whileTap={{ scale: .97 }} onClick={() => setCustomerOrderStep(order.id, 4)} className="mt-3 w-full rounded-xl border border-gold bg-maroon py-3.5 text-sm font-extrabold text-white shadow-md">Pesanan Selesai</motion.button>}
       <div className="mt-3 grid grid-cols-2 gap-2">
@@ -1023,55 +1101,16 @@ export default function CustomerApp() {
   }
 
   function renderAccount() {
-    const rows: { title: string; detail: string; icon: typeof MapPin; to: Screen }[] = [
-      { title: "Alamat Pengiriman", detail: `${addresses.length} alamat tersimpan`, icon: MapPin, to: "addresses" },
+    const rows: { title: string; detail: string; icon: typeof CreditCard; to: Screen }[] = [
       { title: "Metode Pembayaran", detail: "Kelola pembayaranmu", icon: CreditCard, to: "payments" },
       { title: "Riwayat Ulasan", detail: `${reviews.length} ulasan`, icon: Star, to: "reviews" },
       { title: "Pusat Bantuan", detail: "FAQ & hubungi kami", icon: CircleHelp, to: "help" },
     ];
     return <main className="mx-auto w-full max-w-4xl px-4 pb-36 pt-5 lg:px-8 lg:pb-16 lg:pt-8">
-      <section className="flex items-center gap-4 rounded-2xl bg-gradient-to-r from-maroon to-[#982d29] p-4 text-white"><Image src="/images/logo-rj.png" width={55} height={55} alt="Ren Jia" className="rounded-full border-2 border-gold" /><div><p className="text-base font-extrabold">{userSession?.name ?? "Pelanggan Ren Jia"}</p><p className="mt-1 text-[10px] text-white/70">{userSession?.contact ?? "Member"} • Bondowoso</p></div></section>
+      <section className="flex items-center gap-4 rounded-2xl bg-gradient-to-r from-maroon to-[#982d29] p-4 text-white"><Image src="/images/logo-rj.png" width={55} height={55} alt="Ren Jia" className="rounded-full border-2 border-gold" /><div><p className="text-base font-extrabold">{userSession?.name ?? "Pelanggan Ren Jia"}</p><p className="mt-1 text-[10px] text-white/70">{userSession?.contact || "Member"} • Bondowoso</p></div></section>
       <div className="mt-4 space-y-2">{rows.map(({ title, detail, icon: Icon, to }) => <button onClick={() => setScreen(to)} key={title} className="flex w-full items-center gap-3 rounded-xl border border-[#efe5d8] bg-card p-4 text-left"><span className="grid h-9 w-9 place-items-center rounded-full bg-[#f7eee3] text-maroon"><Icon size={17} /></span><span className="flex-1"><b className="block text-xs">{title}</b><small className="mt-1 block text-[10px] text-muted">{detail}</small></span><ChevronRight size={17} className="text-muted" /></button>)}</div>
       <a href="/pos" className="mt-5 flex items-center justify-center gap-2 rounded-xl border border-maroon bg-white py-3 text-xs font-bold text-maroon"><ShoppingBag size={15} />Buka Outlet POS <ChevronRight size={15} /></a>
       <button onClick={() => { logOut(); setScreen("auth"); }} className="mt-3 w-full rounded-xl border border-[#e7d9ca] bg-white py-3 text-xs font-bold text-muted">Keluar Akun (Logout)</button>
-    </main>;
-  }
-
-  function renderAddresses() {
-    return <main className="mx-auto w-full max-w-4xl px-4 pb-36 pt-5 lg:px-8 lg:pb-16">
-      <p className="mb-3 text-xs text-muted">Simpan titik rumah agar kami dapat menghitung jangkauan kurir toko.</p>
-      <div className="space-y-2">{addresses.map((address, index) => {
-        const distance = distanceInKilometers(address.coordinates, BONDOWOSO_CENTER);
-        return <article key={address.id} className={`flex items-center gap-2 rounded-xl border p-3 ${selectedAddress === index ? "border-maroon bg-[#fff8ef]" : "border-[#efe5d8] bg-card"}`}>
-          <button onClick={() => selectAddress(index)} className="flex min-w-0 flex-1 items-start gap-3 text-left">
-            <MapPin size={18} className="mt-0.5 shrink-0 text-maroon" />
-            <span className="min-w-0 flex-1 text-xs"><b className="block">{address.label}{index === 0 ? " • Utama" : ""}</b><span className="mt-1 block leading-relaxed text-muted">{address.street}</span><small className="mt-1 block text-[9px] text-muted">{distance.toFixed(1)} km dari outlet</small></span>
-            {selectedAddress === index && <Check size={16} className="shrink-0 text-maroon" />}
-          </button>
-          <button aria-label={`Ubah alamat ${address.label}`} onClick={() => openAddressForm(address)} className="shrink-0 rounded-full border border-gold px-3 py-2 text-[10px] font-bold text-maroon">Ubah</button>
-        </article>;
-      })}</div>
-      {!addressFormOpen
-        ? <button onClick={() => openAddressForm()} className="mt-4 w-full rounded-xl border border-dashed border-maroon/50 bg-white py-3 text-xs font-bold text-maroon">+ Tambah Alamat Baru</button>
-        : <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-4 rounded-2xl border border-[#eadfce] bg-card p-4">
-          <h2 className="text-sm font-extrabold">{editingAddressId ? "Ubah Alamat" : "Tambah Alamat Baru"}</h2>
-          <form onSubmit={saveAddressForm} className="mt-3 space-y-3">
-            <label className="block text-[10px] font-semibold">Nama alamat<input required value={addressLabel} onChange={(event) => setAddressLabel(event.target.value)} placeholder="Rumah, kantor, dan lainnya" className="mt-1 w-full rounded-xl border border-[#eadfd1] bg-white px-3 py-3 text-xs outline-none focus:border-gold" /></label>
-            <label className="block text-[10px] font-semibold">Alamat lengkap<textarea required value={addressDraft} onChange={(event) => setAddressDraft(event.target.value)} placeholder="Nomor rumah, jalan, kelurahan..." rows={2} className="mt-1 w-full resize-none rounded-xl border border-[#eadfd1] bg-white px-3 py-3 text-xs outline-none focus:border-gold" /></label>
-            <MapPinPicker
-              point={addressCoordinates}
-              onChange={(point) => { setAddressCoordinates(point); setLocationNotice(""); }}
-              distanceKm={distanceInKilometers(addressCoordinates, BONDOWOSO_CENTER)}
-              onLocate={locateAddress}
-              locating={locating}
-              notice={locationNotice}
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setAddressFormOpen(false)} className="rounded-xl border border-[#eadfd1] py-3 text-xs font-bold text-muted">Batal</button>
-              <button type="submit" className="rounded-xl bg-maroon py-3 text-xs font-bold text-white">Simpan Alamat</button>
-            </div>
-          </form>
-        </motion.section>}
     </main>;
   }
 
@@ -1087,12 +1126,24 @@ export default function CustomerApp() {
       <QrisCard failed={qrisImageFailed} onError={() => setQrisImageFailed(true)} />
       {connectedPayments.map((item) => {
         const method = connectedMethod(item);
-        return <button key={item.id} onClick={() => setPayment(method)} className={`mt-2 flex w-full items-center justify-between rounded-xl border p-4 text-left ${payment === method ? "border-maroon bg-[#fff8ef]" : "border-[#efe5d8] bg-card"}`}>
-          <span className="flex min-w-0 items-center gap-3 text-xs"><PaymentBrandBadge brand={item.provider} /><span className="min-w-0"><b className="block">{method}</b><small className="mt-1 block text-[10px] text-muted">{item.kind === "wallet" ? `Terhubung • ${item.phone}` : "Terhubung • siap digunakan"}</small></span></span>
-          {payment === method && <Check size={17} className="shrink-0 text-maroon" />}
-        </button>;
+        const editing = editingConnectedPaymentId === item.id;
+        return <article key={item.id} className={`mt-2 rounded-xl border p-4 ${payment === method ? "border-maroon bg-[#fff8ef]" : "border-[#efe5d8] bg-card"}`}>
+          <button type="button" onClick={() => setPayment(method)} className="flex w-full items-center justify-between text-left">
+            <span className="flex min-w-0 items-center gap-3 text-xs"><PaymentBrandBadge brand={item.provider} /><span className="min-w-0"><b className="block">{method}</b><small className="mt-1 block text-[10px] text-muted">{item.kind === "wallet" ? `Terhubung • ${item.phone}` : "Terhubung • siap digunakan"}</small></span></span>
+            {payment === method && <Check size={17} className="shrink-0 text-maroon" />}
+          </button>
+          {item.kind === "wallet" && <div className="mt-3 border-t border-[#eee2d5] pt-3">
+            {editing ? <form onSubmit={(event) => saveConnectedWalletEdit(event, item.id)} className="space-y-2">
+              <label className="block text-[10px] font-semibold">Nomor ponsel baru<input autoFocus required value={editedWalletPhone} onChange={(event) => setEditedWalletPhone(event.target.value)} inputMode="tel" placeholder="08xxxxxxxxxx" className="mt-1 w-full rounded-xl border border-[#eadfd1] bg-white px-3 py-2.5 text-xs outline-none focus:border-gold" /></label>
+              {walletEditError && <p role="alert" className="text-[10px] font-semibold text-[#b3261e]">{walletEditError}</p>}
+              <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => { setEditingConnectedPaymentId(null); setWalletEditError(""); }} className="rounded-lg border border-[#eadfd1] py-2 text-[10px] font-bold text-muted">Batal</button><button type="submit" className="rounded-lg bg-maroon py-2 text-[10px] font-bold text-white">Simpan Nomor</button></div>
+            </form> : <div className="flex gap-2">
+              <button type="button" onClick={() => { setEditingConnectedPaymentId(item.id); setEditedWalletPhone(item.phone); setWalletEditError(""); }} className="inline-flex items-center gap-1 rounded-full border border-gold px-3 py-2 text-[10px] font-bold text-maroon"><Pencil size={12} />Edit Nomor</button>
+              <button type="button" onClick={() => { removeConnectedPayment(item.id); if (editingConnectedPaymentId === item.id) setEditingConnectedPaymentId(null); }} className="inline-flex items-center gap-1 rounded-full border border-[#eadfd1] px-3 py-2 text-[10px] font-bold text-[#9b2c25]"><Trash2 size={12} />Hapus</button>
+            </div>}
+          </div>}
+        </article>;
       })}
-      <button onClick={() => setPayment("COD Kurir Toko")} className={`mt-2 flex w-full items-center justify-between rounded-xl border p-4 text-xs ${payment === "COD Kurir Toko" ? "border-maroon bg-[#fff8ef]" : "border-[#efe5d8] bg-card"}`}><span className="flex items-center gap-3"><CreditCard size={18} className="text-maroon" />COD Kurir Toko</span>{payment === "COD Kurir Toko" && <Check size={17} className="text-maroon" />}</button>
       <button onClick={() => { setPaymentFormOpen((open) => !open); setPaymentError(""); }} className="mt-4 w-full rounded-xl border border-dashed border-maroon/50 bg-white py-3 text-xs font-bold text-maroon">+ Tambah E-Wallet / Bank</button>
       <AnimatePresence>{paymentFormOpen && <motion.form onSubmit={savePaymentForm} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="mt-3 space-y-3 rounded-2xl border border-[#eadfce] bg-card p-4">
         <h2 className="text-sm font-extrabold">Hubungkan metode pembayaran</h2>
@@ -1110,10 +1161,9 @@ export default function CustomerApp() {
   }
 
   function renderSubpage() {
-    if (screen === "addresses") return renderAddresses();
     if (screen === "payments") return renderPayments();
     if (screen === "reviews") return <main className="mx-auto w-full max-w-4xl px-4 pb-36 pt-5 lg:px-8 lg:pb-16">{reviews.length === 0 ? <div className="rounded-xl bg-white p-8 text-center text-xs text-muted">Belum ada ulasan. Setelah memesan, bagikan pengalamanmu ya!</div> : reviews.map((review) => <article key={review.id} className="mb-3 rounded-2xl border border-[#efe5d8] bg-card p-4"><div className="flex justify-between gap-3"><b className="text-xs">{review.reviewerName}</b><span className="shrink-0 text-[11px] text-gold">{"★".repeat(review.rating)}{"☆".repeat(Math.max(0, 5 - review.rating))}</span></div><p className="mt-1 text-[10px] text-muted">{catalogItems.find((item) => item.id === review.productId)?.name ?? "Menu Ren Jia"} • {new Date(review.createdAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}</p><p className="mt-2 text-xs leading-relaxed">{review.comment || "Pengalaman yang menyenangkan!"}</p><p className="mt-2 text-[10px] text-muted">{review.tags.join(" · ")}</p>{review.photo && <img src={review.photo} alt="Foto ulasan pelanggan" className="mt-3 h-24 w-24 rounded-lg object-cover" />}{!review.reply ? <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#f6efe5] px-3 py-2 text-[10px] text-muted"><span className="flex gap-0.5"><i className="h-1 w-1 animate-bounce rounded-full bg-gold" /><i className="h-1 w-1 animate-bounce rounded-full bg-gold [animation-delay:120ms]" /><i className="h-1 w-1 animate-bounce rounded-full bg-gold [animation-delay:240ms]" /></span>Ren Jia Bondowoso sedang mengetik balasan...</motion.div> : <motion.div initial={{ opacity: 0, y: 14, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }} className="mt-3 rounded-xl border border-gold/50 bg-[#fff9e9] p-3 text-[10px]"><b className="text-maroon">Balasan dari Ren Jia Bondowoso</b><p className="mt-1 leading-relaxed text-espresso">{review.reply}</p></motion.div>}</article>)}</main>;
-    if (screen === "help") return <main className="px-4 pb-10 pt-5"><p className="mb-3 text-xs text-muted">Ada yang bisa kami bantu?</p>{["Bagaimana cara memesan?", "Berapa lama pesanan disiapkan?", "Apakah kurir toko melayani luar 3 km?"].map((faq, i) => <div key={faq} className="mb-2 rounded-xl border border-[#efe5d8] bg-card"><button onClick={() => setExpandedFaq(expandedFaq === i ? null : i)} className="flex w-full items-center justify-between p-4 text-left text-xs font-bold">{faq}<ChevronDown size={16} className={expandedFaq === i ? "rotate-180" : ""} /></button>{expandedFaq === i && <p className="px-4 pb-4 text-[11px] leading-relaxed text-muted">{i === 0 ? "Pilih menu, tambahkan ke keranjang, lalu geser tombol pembayaran untuk konfirmasi." : i === 1 ? "Pickup biasanya siap dalam 10–15 menit. Kamu dapat melacak prosesnya di Pesanan Saya." : "Untuk jarak lebih dari 3 km, pesan melalui ShopeeFood atau GrabFood."}</p>}</div>)}<a href="https://wa.me/6281234567890" target="_blank" rel="noreferrer" className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-[#1e7e34] py-3 text-xs font-bold text-white"><MessageCircle size={16} />Hubungi via WhatsApp</a></main>;
+    if (screen === "help") return <main className="px-4 pb-10 pt-5"><p className="mb-3 text-xs text-muted">Ada yang bisa kami bantu?</p>{["Bagaimana cara memesan?", "Berapa lama pesanan disiapkan?"].map((faq, i) => <div key={faq} className="mb-2 rounded-xl border border-[#efe5d8] bg-card"><button onClick={() => setExpandedFaq(expandedFaq === i ? null : i)} className="flex w-full items-center justify-between p-4 text-left text-xs font-bold">{faq}<ChevronDown size={16} className={expandedFaq === i ? "rotate-180" : ""} /></button>{expandedFaq === i && <p className="px-4 pb-4 text-[11px] leading-relaxed text-muted">{i === 0 ? "Pilih menu, tambahkan ke keranjang, pilih pengiriman, lalu geser tombol pembayaran untuk konfirmasi." : "Pesanan biasanya siap diambil dalam 10–15 menit. Kamu dapat melacak prosesnya di Pesanan Saya."}</p>}</div>)}<a href="https://wa.me/6281234567890" target="_blank" rel="noreferrer" className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-[#1e7e34] py-3 text-xs font-bold text-white"><MessageCircle size={16} />Hubungi via WhatsApp</a></main>;
     if (screen === "review") return <main className="mx-auto w-full max-w-4xl px-4 pb-36 pt-5 lg:px-8 lg:pb-16"><div className="rounded-2xl border border-[#efe5d8] bg-card p-5 text-center"><p className="text-sm font-bold">Bagaimana pengalamanmu?</p><p className="mt-1 text-[10px] text-muted">Ulasanmu membantu kami jadi lebih baik</p><div className="mt-4 flex justify-center gap-2">{[1, 2, 3, 4, 5].map((n) => <button aria-label={`${n} bintang`} key={n} onClick={() => setRating(n)} className="text-3xl leading-none"><Star size={30} fill={n <= rating ? "#D4AF37" : "transparent"} className={n <= rating ? "text-gold" : "text-[#d7cdbf]"} /></button>)}</div><p className="mt-1 text-[10px] text-muted">{rating === 5 ? "Luar biasa!" : rating >= 4 ? "Menyenangkan" : rating >= 3 ? "Cukup baik" : "Kami akan berbenah"}</p></div><p className="mb-2 mt-5 text-xs font-bold">Apa yang kamu suka?</p><div className="flex flex-wrap gap-2">{["Rasa enak", "Porsi pas", "Fresh & hangat", "Pelayanan ramah", "Kemasan rapi"].map((tag) => <button key={tag} onClick={() => setReviewTags((tags) => tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag])} className={`rounded-full border px-3 py-2 text-[10px] ${reviewTags.includes(tag) ? "border-maroon bg-maroon text-white" : "border-[#eadfd1] bg-white text-muted"}`}>{tag}</button>)}</div><textarea value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Ceritakan pengalamanmu..." rows={4} className="mt-4 w-full resize-none rounded-xl border border-[#eadfd1] bg-white p-3 text-xs outline-none focus:border-gold" /><label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#d8cbb9] bg-white p-3 text-xs text-muted"><Gift size={16} />{photo ? "Foto berhasil dipilih" : "Tambah foto (opsional)"}<input type="file" accept="image/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) { const reader = new FileReader(); reader.onload = () => setPhoto(String(reader.result)); reader.readAsDataURL(file); } }} /></label>{photo && <img src={photo} alt="Pratinjau foto" className="mt-3 h-24 w-24 rounded-lg object-cover" />}<button onClick={() => { addReview({ productId: selectedOrder?.lines[0]?.id ?? "ayam-original", reviewerName: userSession?.name ?? "Alvaro Mahendra", rating, tags: reviewTags, comment, photo, replyAt: Date.now() + 5000 }); setComment(""); setReviewTags([]); setPhoto(undefined); setScreen("reviews"); }} className="mt-5 w-full rounded-xl bg-maroon py-3.5 text-sm font-bold text-white">Kirim Ulasan</button></main>;
     return null;
   }
@@ -1135,8 +1185,8 @@ export default function CustomerApp() {
         </motion.div>}
       </AnimatePresence>
       {!splash && !!userSession && screen !== "auth" && screen !== "success" && <DesktopFooter setScreen={setScreen} />}
-      {!splash && !!userSession && screen !== "auth" && screen !== "success" && screen !== "checkout" && <BottomNav screen={screen} setScreen={setScreen} cartCount={cartCount} />}
-      {renderProductDetail()}
+      {!splash && !!userSession && screen !== "auth" && screen !== "success" && screen !== "checkout" && <FloatingNavBar screen={screen} setScreen={setScreen} cartCount={cartCount} />}
+      {selectedProduct && <ProductDetailModal key={selectedProduct.id} product={selectedProduct} quantity={detailQuantity} note={detailNote} customerReviews={reviews} onQuantityChange={setDetailQuantity} onNoteChange={setDetailNote} onClose={closeProduct} onAdd={handleAddProduct} />}
       {renderNotifications()}
       <AnimatePresence>{toast && <motion.div initial={{ y: -8, opacity: 0, scale: .97 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: -8, opacity: 0 }} className="fixed inset-x-4 top-20 z-[70] mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center justify-center gap-2 rounded-full border border-gold bg-card px-4 py-3 text-center text-xs font-bold text-maroon shadow-xl lg:top-24"><Check size={16} className="shrink-0 text-active" /><span>{toast}</span></motion.div>}</AnimatePresence>
     </div>

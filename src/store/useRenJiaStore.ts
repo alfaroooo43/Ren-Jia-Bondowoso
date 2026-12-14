@@ -2,25 +2,18 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { calculateOrderPricing, catalogItems, getStockComponents, type PriceBreakdown } from "@/data/menuData";
+import { calculateOrderPricing, catalogItems, type PriceBreakdown } from "@/data/menuData";
 
-export type Service = "Pickup" | "Delivery";
+export type Service = "Pickup";
+export const DAILY_STOCK_LIMIT = 30;
 export type WalletName = "ShopeePay" | "DANA" | "GoPay" | "LinkAja" | "OVO";
 export type BankName = "BCA" | "BRI" | "BNI" | "Mandiri";
 export type PaymentMethod =
   | "QRIS"
   | "E-Wallet"
   | "Transfer Bank VA"
-  | "COD Kurir Toko"
   | WalletName
   | `${BankName} Virtual Account`;
-export type GeoPoint = { lat: number; lng: number };
-export type SavedAddress = {
-  id: string;
-  label: string;
-  street: string;
-  coordinates: GeoPoint;
-};
 export type NewConnectedPayment =
   | { provider: WalletName; kind: "wallet"; phone: string }
   | { provider: BankName; kind: "bank" };
@@ -89,7 +82,7 @@ export function generateRenJiaReply(rating: number, customerName: string = "Alva
     case 4:
       return `Terima kasih banyak atas bintang 4 dan ulasan positifnya, Kak ${name}! 🥰🥟 Senang sekali mendengar Xiaolongbao hangat dari Ren Jia Bondowoso bisa dinikmati dengan baik. Kami akan terus menjaga kualitas rasa dan pelayanan agar di pesanan berikutnya bisa meraih bintang 5 penuh dari Kakak! Sampai jumpa di order selanjutnya ya Kak ✨🌶️💛.`;
     case 5:
-      return `Wah, terima kasih banyak atas bintang 5 dan apresiasi luar biasanya, Kak ${name}! 🥳🎉🥟 Kami ikut bahagia sekali tahu Xiaolongbao kukus hangat dan racikan Chili Oil khas Ren Jia Bondowoso cocok di selera Kakak. Dukungan Kakak bikin tim dapur kami makin semangat! Ditunggu pesanan hangat berikutnya ya Kak, sehat dan sukses selalu! ❤️✨🔥`;
+      return `Wah, terima kasih banyak atas bintang 5 dan apresiasi luar biasanya, Kak ${name}! 🥳🎉🥟 Kami ikut bahagia sekali tahu Xiaolongbao kukus hangat dan racikan Chili Oil Ekstra khas Ren Jia Bondowoso cocok di selera Kakak. Dukungan Kakak bikin tim dapur kami makin semangat! Ditunggu pesanan hangat berikutnya ya Kak, sehat dan sukses selalu! ❤️✨🔥`;
     default:
       return `Halo Kak ${name}, terima kasih sudah berbagi ulasan untuk Ren Jia Bondowoso 😊🙏. Masukan Kakak menjadi penyemangat bagi tim kami untuk terus memberikan sajian dan pelayanan terbaik. Ditunggu pesanan berikutnya ya Kak 🥟💛.`;
   }
@@ -107,12 +100,9 @@ type StoreState = {
   orders: PaidOrder[];
   onlineOrders: CustomerOrder[];
   kitchenOrders: KitchenOrder[];
-  addresses: SavedAddress[];
-  selectedAddress: number;
   paymentOptions: PaymentMethod[];
   connectedPayments: ConnectedPayment[];
   reviews: CustomerReview[];
-  isKurirTokoActive: boolean;
   stock: Record<string, number>;
   nextOrderNumber: number;
   userSession: UserSession | null;
@@ -125,11 +115,11 @@ type StoreState = {
   setCustomerOrderStep: (id: string, step: number) => void;
   addReview: (review: Omit<CustomerReview, "id" | "createdAt" | "reply">) => void;
   publishReviewReply: (id: string, reply: string) => void;
-  saveAddress: (address: Omit<SavedAddress, "id"> & { id?: string }) => void;
-  selectAddress: (index: number) => void;
   addConnectedPayment: (payment: NewConnectedPayment) => void;
-  toggleCourier: () => void;
+  updateConnectedPayment: (id: string, phone: string) => void;
+  removeConnectedPayment: (id: string) => void;
   setStock: (id: string, quantity: number) => void;
+  resetDailyStock: () => void;
   acceptOnlineOrder: (id: string) => void;
   createWalkInOrder: (lines: OrderLine[], payment: KitchenPayment) => boolean;
   setKitchenOrderStatus: (id: string, status: KitchenStatus) => void;
@@ -140,44 +130,22 @@ type StoreState = {
   markNotificationsRead: () => void;
 };
 
-const outletPoint: GeoPoint = { lat: -7.9135, lng: 113.8214 };
 const legacySampleOrderIds = new Set(["#RJ-0612-A12", "#RJ-0612-A11", "#RJ-0512-B04"]);
-const storageKey = "ren-jia-bondowoso-v7";
-const legacyStorageKeys = ["ren-jia-bondowoso-v6", "ren-jia-bondowoso-v5"];
-const initialStock: Record<string, number> = {
-  "ayam-original": 10,
-  "ayam-pedas": 10,
-  "chili-oil": 10,
-};
-const previousDefaultStock: Record<string, number> = {
-  "ayam-original": 48,
-  "ayam-pedas": 36,
-  "chili-oil": 24,
-  "bundle-duet-ayam": 36,
-  "bundle-ori-chili": 24,
-  "bundle-pedas-chili": 24,
-};
-type LegacyPersistedState = Omit<Partial<StoreState>, "addresses" | "orders"> & {
-  addresses?: (SavedAddress | string)[];
+const storageKey = "ren-jia-bondowoso-v10";
+const legacyStorageKeys = ["ren-jia-bondowoso-v9", "ren-jia-bondowoso-v8", "ren-jia-bondowoso-v7", "ren-jia-bondowoso-v6", "ren-jia-bondowoso-v5"];
+const initialStock: Record<string, number> = Object.fromEntries(
+  catalogItems.map((item) => [item.id, DAILY_STOCK_LIMIT]),
+);
+type LegacyPersistedState = Omit<Partial<StoreState>, "orders"> & {
+  addresses?: unknown;
+  selectedAddress?: unknown;
   orders?: PaidOrder[];
   completedSales?: LegacySale[];
   revenue?: number;
 };
-catalogItems.forEach((item) => {
-  if (item.components?.length) {
-    initialStock[item.id] = Math.min(...item.components.map((component) =>
-      Math.floor((initialStock[component.id] ?? 0) / component.quantity),
-    ));
-  }
-});
-
 export function getAvailableStock(stock: Record<string, number>, id: string) {
-  return Math.min(
-    Math.max(0, stock[id] ?? 0),
-    ...getStockComponents(id).map((component) =>
-      Math.floor(Math.max(0, stock[component.id] ?? 0) / component.quantity),
-    ),
-  );
+  if (catalogItems.some((item) => item.id === id && item.isComingSoon)) return 0;
+  return Math.min(DAILY_STOCK_LIMIT, Math.max(0, Math.floor(stock[id] ?? 0)));
 }
 
 export function getCartAvailableStock(stock: Record<string, number>, quantities: Record<string, number>, id: string) {
@@ -194,11 +162,6 @@ function consumeStock(stock: Record<string, number>, lines: OrderLine[]) {
   for (const line of lines) {
     if (!Number.isInteger(line.quantity) || line.quantity <= 0 || line.quantity > getAvailableStock(nextStock, line.id)) return null;
     nextStock[line.id] = Math.max(0, (nextStock[line.id] ?? 0) - line.quantity);
-    for (const component of getStockComponents(line.id)) {
-      if (component.id !== line.id) {
-        nextStock[component.id] = Math.max(0, (nextStock[component.id] ?? 0) - component.quantity * line.quantity);
-      }
-    }
   }
   return nextStock;
 }
@@ -241,12 +204,9 @@ export const useRenJiaStore = create<StoreState>()(
       orders: [],
       onlineOrders: [],
       kitchenOrders: [],
-      addresses: [{ id: "address-home", label: "Rumah", street: "Jl. Ahmad Yani No. 45, Bondowoso", coordinates: outletPoint }],
-      selectedAddress: 0,
-      paymentOptions: ["QRIS", "E-Wallet", "Transfer Bank VA", "COD Kurir Toko"],
+      paymentOptions: ["QRIS", "E-Wallet", "Transfer Bank VA"],
       connectedPayments: [],
       reviews: [],
-      isKurirTokoActive: true,
       stock: initialStock,
       nextOrderNumber: 1,
       userSession: null,
@@ -261,7 +221,11 @@ export const useRenJiaStore = create<StoreState>()(
         }),
       setNote: (id, note) => set((state) => ({ notes: { ...state.notes, [id]: note } })),
       setService: (service) => set({ service }),
-      setPayment: (payment) => set({ payment }),
+      setPayment: (payment) => set((state) => {
+        if (payment === "E-Wallet" && !state.connectedPayments.some((item) => item.kind === "wallet")) return {};
+        if (payment === "Transfer Bank VA" && !state.connectedPayments.some((item) => item.kind === "bank")) return {};
+        return { payment };
+      }),
       checkout: () => {
         let orderCreated = false;
         set((state) => {
@@ -270,7 +234,7 @@ export const useRenJiaStore = create<StoreState>()(
           if (!lines.length || !stock) return {};
           const serial = String(state.nextOrderNumber).padStart(2, "0");
           const createdAt = Date.now();
-          const pricing = calculateOrderPricing(lines, state.service);
+          const pricing = calculateOrderPricing(lines);
           const order: CustomerOrder = {
             id: `#RJ-${String(new Date().getMonth() + 1).padStart(2, "0")}${String(new Date().getDate()).padStart(2, "0")}-A${serial}`,
             queue: `#A-${serial}`,
@@ -341,19 +305,6 @@ export const useRenJiaStore = create<StoreState>()(
         set((state) => ({
           reviews: state.reviews.map((review) => review.id === id ? { ...review, reply, replyAt: undefined } : review),
         })),
-      saveAddress: (address) =>
-        set((state) => {
-          if (address.id) {
-            const addressId = address.id;
-            const index = state.addresses.findIndex((item) => item.id === addressId);
-            if (index < 0) return {};
-            const addresses = state.addresses.map((item) => item.id === addressId ? { ...address, id: addressId } : item);
-            return { addresses, selectedAddress: index };
-          }
-          const savedAddress: SavedAddress = { ...address, id: `address-${Date.now()}` };
-          return { addresses: [...state.addresses, savedAddress], selectedAddress: state.addresses.length };
-        }),
-      selectAddress: (selectedAddress) => set({ selectedAddress }),
       addConnectedPayment: (payment) =>
         set((state) => {
           if (state.connectedPayments.some((item) => item.provider === payment.provider && item.kind === payment.kind)) return {};
@@ -361,14 +312,44 @@ export const useRenJiaStore = create<StoreState>()(
           const method: PaymentMethod = payment.kind === "bank" ? `${payment.provider} Virtual Account` : payment.provider;
           return { connectedPayments: [...state.connectedPayments, connectedPayment], paymentOptions: [...state.paymentOptions, method] };
         }),
-      toggleCourier: () => set((state) => ({ isKurirTokoActive: !state.isKurirTokoActive })),
+      updateConnectedPayment: (id, phone) =>
+        set((state) => ({
+          connectedPayments: state.connectedPayments.map((item) =>
+            item.id === id && item.kind === "wallet" ? { ...item, phone } : item,
+          ),
+        })),
+      removeConnectedPayment: (id) =>
+        set((state) => {
+          const removed = state.connectedPayments.find((item) => item.id === id);
+          if (!removed) return {};
+          const connectedPayments = state.connectedPayments.filter((item) => item.id !== id);
+          const paymentOptions = state.paymentOptions.filter((option) =>
+            option !== removed.provider && option !== `${removed.provider} Virtual Account`,
+          );
+          const hasWallets = connectedPayments.some((item) => item.kind === "wallet");
+          const hasBanks = connectedPayments.some((item) => item.kind === "bank");
+          const removedMethod = removed.kind === "bank" ? `${removed.provider} Virtual Account` : removed.provider;
+          const mustResetPayment = state.payment === removedMethod
+            || (state.payment === "E-Wallet" && !hasWallets)
+            || (state.payment === "Transfer Bank VA" && !hasBanks);
+          return {
+            connectedPayments,
+            paymentOptions,
+            ...(mustResetPayment ? { payment: "QRIS" as const } : {}),
+          };
+        }),
       setStock: (id, quantity) => {
         if (!Number.isFinite(quantity)) return;
         set((state) => {
-          const stock = { ...state.stock, [id]: Math.max(0, Math.floor(quantity)) };
+          if (!catalogItems.some((item) => item.id === id)) return {};
+          const stock = { ...state.stock, [id]: Math.min(DAILY_STOCK_LIMIT, Math.max(0, Math.floor(quantity))) };
           return { stock, cart: clampQuantitiesToStock(stock, state.cart) };
         });
       },
+      resetDailyStock: () => set((state) => ({
+        stock: { ...initialStock },
+        cart: clampQuantitiesToStock(initialStock, state.cart),
+      })),
       acceptOnlineOrder: (id) =>
         set((state) => {
           const order = state.onlineOrders.find((item) => item.id === id);
@@ -390,7 +371,7 @@ export const useRenJiaStore = create<StoreState>()(
         set((state) => {
           const stock = consumeStock(state.stock, lines);
           if (!stock) return {};
-          const pricing = calculateOrderPricing(lines, "Pickup");
+          const pricing = calculateOrderPricing(lines);
           const buyerName = "Pelanggan Kasir";
           const order: KitchenOrder = {
             id,
@@ -474,7 +455,7 @@ export const useRenJiaStore = create<StoreState>()(
     }),
     {
       name: storageKey,
-      version: 12,
+      version: 15,
       storage: createJSONStorage(() => ({
         getItem: (name) => {
           const current = localStorage.getItem(name);
@@ -493,35 +474,38 @@ export const useRenJiaStore = create<StoreState>()(
           orders: oldOrders = [],
           completedSales: legacySales = [],
           revenue: legacyRevenue,
+          addresses: _legacyAddresses,
+          selectedAddress: _legacySelectedAddress,
           ...previousState
         } = persisted;
         void legacyRevenue;
-        const addresses = (persisted.addresses ?? []).map((address, index): SavedAddress =>
-          typeof address === "string"
-            ? { id: `address-${index}`, label: index === 0 ? "Rumah" : `Alamat ${index + 1}`, street: address, coordinates: outletPoint }
-            : address,
-        );
-        const previousOrders = persisted.customerOrders ?? [];
+        void _legacyAddresses;
+        void _legacySelectedAddress;
+        const normalizePickup = <T extends { service: Service }>(order: T): T => ({ ...order, service: "Pickup" });
+        const previousOrders = (persisted.customerOrders ?? []).map(normalizePickup);
         const storedOrders = persisted.activeOrder && !previousOrders.some((order) => order.id === persisted.activeOrder?.id)
-          ? [...previousOrders, persisted.activeOrder]
+          ? [...previousOrders, normalizePickup(persisted.activeOrder)]
           : previousOrders;
         const customerOrders = storedOrders.filter((order) => !legacySampleOrderIds.has(order.id));
         const activeOrder = persisted.activeOrder && !legacySampleOrderIds.has(persisted.activeOrder.id)
-          ? persisted.activeOrder
+          ? normalizePickup(persisted.activeOrder)
           : null;
-        const onlineOrders = (persisted.onlineOrders ?? []).filter((order) => !legacySampleOrderIds.has(order.id));
+        const onlineOrders = (persisted.onlineOrders ?? []).filter((order) => !legacySampleOrderIds.has(order.id)).map(normalizePickup);
         const kitchenOrders = (persisted.kitchenOrders ?? [])
           .filter((order) => !legacySampleOrderIds.has(order.id))
-          .map((order) => ({ ...order, status: order.status ?? "queued" as KitchenStatus, stockDeducted: true }));
-        const stock = { ...initialStock, ...(persisted.stock ?? {}) };
-        Object.entries(previousDefaultStock).forEach(([id, previousDefault]) => {
-          if (persisted.stock?.[id] === previousDefault) stock[id] = initialStock[id] ?? 10;
+          .map((order) => ({ ...normalizePickup(order), status: order.status ?? "queued" as KitchenStatus, stockDeducted: true }));
+        const stock = { ...initialStock };
+        catalogItems.forEach((item) => {
+          const savedStock = persisted.stock?.[item.id];
+          if (typeof savedStock === "number" && Number.isFinite(savedStock)) {
+            stock[item.id] = Math.min(DAILY_STOCK_LIMIT, Math.max(0, Math.floor(savedStock)));
+          }
         });
         const orderRecords = new Map<string, PaidOrder>();
-        oldOrders.filter((order) => !legacySampleOrderIds.has(order.id)).forEach((order) => orderRecords.set(order.id, order));
+        oldOrders.filter((order) => !legacySampleOrderIds.has(order.id)).forEach((order) => orderRecords.set(order.id, normalizePickup(order)));
         [...customerOrders, ...onlineOrders].forEach((order) => {
           if (orderRecords.has(order.id)) return;
-          const pricing = order.pricing ?? calculateOrderPricing(order.lines, order.service);
+          const pricing = order.pricing ?? calculateOrderPricing(order.lines);
           orderRecords.set(order.id, {
             id: order.id,
             lines: order.lines,
@@ -538,7 +522,7 @@ export const useRenJiaStore = create<StoreState>()(
         legacySales.filter((sale) => !legacySampleOrderIds.has(sale.id)).forEach((sale) => {
           if (orderRecords.has(sale.id)) return;
           const customerOrder = customerOrders.find((order) => order.id === sale.id);
-          const pricing = sale.pricing ?? customerOrder?.pricing ?? calculateOrderPricing(sale.lines, customerOrder?.service ?? "Pickup");
+          const pricing = sale.pricing ?? customerOrder?.pricing ?? calculateOrderPricing(sale.lines);
           orderRecords.set(sale.id, {
             id: sale.id,
             lines: sale.lines,
@@ -554,7 +538,7 @@ export const useRenJiaStore = create<StoreState>()(
         });
         kitchenOrders.forEach((order) => {
           if (orderRecords.has(order.id)) return;
-          const pricing = order.pricing ?? calculateOrderPricing(order.lines, order.service);
+          const pricing = order.pricing ?? calculateOrderPricing(order.lines);
           orderRecords.set(order.id, {
             id: order.id,
             lines: order.lines,
@@ -574,8 +558,10 @@ export const useRenJiaStore = create<StoreState>()(
         }, 0);
         return {
           ...previousState,
+          payment: "QRIS",
+          service: "Pickup",
+          paymentOptions: ["QRIS", "E-Wallet", "Transfer Bank VA"],
           activeOrder,
-          addresses: addresses.length ? addresses : [{ id: "address-home", label: "Rumah", street: "Jl. Ahmad Yani No. 45, Bondowoso", coordinates: outletPoint }],
           customerOrders,
           onlineOrders,
           kitchenOrders,
@@ -597,12 +583,9 @@ export const useRenJiaStore = create<StoreState>()(
         orders: state.orders,
         onlineOrders: state.onlineOrders,
         kitchenOrders: state.kitchenOrders,
-        addresses: state.addresses,
-        selectedAddress: state.selectedAddress,
         paymentOptions: state.paymentOptions,
         connectedPayments: state.connectedPayments,
         reviews: state.reviews,
-        isKurirTokoActive: state.isKurirTokoActive,
         stock: state.stock,
         nextOrderNumber: state.nextOrderNumber,
         userSession: state.userSession,

@@ -1,16 +1,15 @@
 "use client";
 
 import { motion } from "framer-motion";
-import type { Service } from "@/store/useRenJiaStore";
 
-export default function TrackingIllustration({ step, service }: { step: number; service: Service }) {
+export default function TrackingIllustration({ step }: { step: number }) {
   return (
     <motion.svg
       viewBox="0 0 72 56"
       className="h-12 w-14 shrink-0"
       fill="none"
       role="img"
-      aria-label={step === 1 ? "Staf menyiapkan pesanan" : step === 2 ? "Xiaolongbao sedang dikukus" : step === 3 ? service === "Delivery" ? "Kurir mengantar pesanan" : "Pesanan siap di konter" : "Pesanan selesai"}
+      aria-label={step === 1 ? "Staf menyiapkan pesanan" : step === 2 ? "Xiaolongbao sedang dikukus" : step === 3 ? "Pesanan siap di konter" : "Pesanan selesai"}
       animate={step === 1 ? { y: [0, -2, 0] } : undefined}
       transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
     >
@@ -34,16 +33,7 @@ export default function TrackingIllustration({ step, service }: { step: number; 
         <g fill="#FFFDF9" stroke="#7A1315" strokeWidth="1.5"><circle cx="28" cy="24" r="5" /><circle cx="39" cy="23" r="5" /><circle cx="48" cy="24" r="4" /></g>
         <path d="m25 23 3 2 3-2m5-1 3 2 3-2" stroke="#D4AF37" strokeWidth="1.4" strokeLinecap="round" />
       </>}
-      {step === 3 && (service === "Delivery" ? <>
-        <motion.g animate={{ x: [0, 3, 0] }} transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}>
-          <circle cx="19" cy="44" r="6" fill="#FFFDF9" stroke="#7A1315" strokeWidth="3" /><circle cx="52" cy="44" r="6" fill="#FFFDF9" stroke="#7A1315" strokeWidth="3" />
-          <path d="m20 43 9-14h11l10 14H20Zm9-14-4-7h9m8 7 5-5" stroke="#7A1315" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M31 20h15v11H31z" fill="#D4AF37" stroke="#7A1315" strokeWidth="2" />
-          <path d="M35 17c0-3 2-5 5-5s5 2 5 5" stroke="#7A1315" strokeWidth="2" strokeLinecap="round" />
-          <circle cx="40" cy="23" r="2" fill="#7A1315" />
-        </motion.g>
-        <path d="M11 49h52" stroke="#D4AF37" strokeWidth="2" strokeLinecap="round" />
-      </> : <>
+      {step === 3 && <>
         <path d="M10 24h52v25H10z" fill="#f4ead7" stroke="#7A1315" strokeWidth="2" />
         <path d="M7 24h58v6H7z" fill="#7A1315" />
         <motion.g animate={{ y: [0, -1.5, 0] }} transition={{ duration: 1.6, repeat: Infinity }}>
@@ -52,7 +42,7 @@ export default function TrackingIllustration({ step, service }: { step: number; 
         </motion.g>
         <path d="M13 36h9m-9 5h9" stroke="#b77b35" strokeWidth="2" strokeLinecap="round" />
         <path d="M9 49h54" stroke="#7A1315" strokeWidth="2" />
-      </>)}
+      </>}
       {step === 4 && <>
         <motion.circle cx="36" cy="28" r="22" fill="#D4AF37" animate={{ scale: [1, 1.06, 1], opacity: [.85, 1, .85] }} transition={{ duration: 1.8, repeat: Infinity }} />
         <circle cx="36" cy="28" r="17" fill="#FFFDF9" />

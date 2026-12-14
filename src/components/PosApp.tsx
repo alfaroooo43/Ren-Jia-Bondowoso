@@ -3,10 +3,10 @@
 import Image from "next/image";
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BarChart3, Check, ChefHat, ChevronRight, CircleDollarSign, ClipboardList, Clock3, Coffee, Copy, CreditCard, Download, Minus, Plus, ShoppingBag, Store, Truck } from "lucide-react";
-import { calculateOrderPricing, catalogItems, formatRupiah, getStockComponents, menuItems, type MenuCategory } from "@/data/menuData";
-import { attachStorageSync, clampQuantitiesToStock, getAvailableStock, getCartAvailableStock, useRenJiaStore, type KitchenPayment, type OrderLine, type PaidOrder } from "@/store/useRenJiaStore";
-import MenuProductImage from "@/components/MenuProductImage";
+import { BarChart3, Check, ChefHat, ChevronRight, CircleDollarSign, ClipboardList, Clock3, Coffee, Copy, CreditCard, Download, Minus, Plus, RotateCcw, ShoppingBag, Store } from "lucide-react";
+import { calculateOrderPricing, catalogItems, formatRupiah, type MenuCategory } from "@/data/menuData";
+import { attachStorageSync, clampQuantitiesToStock, DAILY_STOCK_LIMIT, getAvailableStock, getCartAvailableStock, useRenJiaStore, type KitchenPayment, type OrderLine, type PaidOrder } from "@/store/useRenJiaStore";
+import ProductVisual from "@/components/ProductVisual";
 import { useEffect } from "react";
 
 type PosTab = "Kasir" | "Online" | "Dapur" | "Laporan";
@@ -65,16 +65,17 @@ function DailySalesChart({ orders }: { orders: PaidOrder[] }) {
   );
 }
 
-function StockControls({ itemId, itemName, stock, onChange }: {
+function StockControls({ itemId, itemName, stock, onChange, isComingSoon = false }: {
   itemId: string;
   itemName: string;
   stock: Record<string, number>;
   onChange: (id: string, quantity: number) => void;
+  isComingSoon?: boolean;
 }) {
   const quantity = stock[itemId] ?? 0;
   const available = getAvailableStock(stock, itemId);
   const quickStatuses = [
-    { label: "Tersedia", value: 10 },
+    { label: "Tersedia", value: DAILY_STOCK_LIMIT },
     { label: "Sisa 2", value: 2 },
     { label: "Sisa 1", value: 1 },
     { label: "Habis", value: 0 },
@@ -82,10 +83,10 @@ function StockControls({ itemId, itemName, stock, onChange }: {
   return (
     <div className="mt-2 w-full rounded-xl bg-[#f7f1e8] p-2" onClick={(event) => event.stopPropagation()}>
       <div className="flex items-center justify-between gap-2">
-        <span className={`min-w-0 text-[9px] font-bold ${available === 0 ? "text-maroon" : available <= 2 ? "text-[#b34a18]" : "text-muted"}`}>{available === 0 ? "Stok Habis" : available <= 2 ? `Sisa ${available} Porsi!` : `Tersedia ${available} porsi`}</span>
+        <span className={`min-w-0 text-[9px] font-bold ${isComingSoon || available === 0 ? "text-maroon" : available <= 2 ? "text-[#b34a18]" : "text-muted"}`}>{isComingSoon ? "Segera Hadir" : available === 0 ? "Stok Habis" : available <= 2 ? `Sisa ${available} Porsi!` : `Tersedia ${available}/${DAILY_STOCK_LIMIT} hari ini`}</span>
         <label className="flex shrink-0 items-center gap-1 text-[9px] font-semibold text-muted">
           Stok
-          <input aria-label={`Atur stok ${itemName}`} type="number" min="0" step="1" value={quantity} onChange={(event) => onChange(itemId, Number(event.target.value))} className="h-7 w-14 rounded-md border border-[#e5d7c5] bg-white px-1 text-center text-[10px] font-bold text-espresso outline-none focus:border-gold" />
+          <input aria-label={`Atur stok ${itemName}`} type="number" min="0" max={DAILY_STOCK_LIMIT} step="1" value={quantity} onChange={(event) => onChange(itemId, Number(event.target.value))} className="h-7 w-14 rounded-md border border-[#e5d7c5] bg-white px-1 text-center text-[10px] font-bold text-espresso outline-none focus:border-gold" />
         </label>
       </div>
       <div className="mt-2 grid grid-cols-4 gap-1">
@@ -100,6 +101,8 @@ export default function PosApp() {
   const [category, setCategory] = useState<MenuCategory>("Semua");
   const [walkIn, setWalkIn] = useState<Record<string, number>>({});
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [paymentSuccessOpen, setPaymentSuccessOpen] = useState(false);
+  const [verificationSeconds, setVerificationSeconds] = useState<number | null>(null);
   const [cashierPayment, setCashierPayment] = useState<KitchenPayment>("QRIS");
   const [cashReceived, setCashReceived] = useState(0);
   const [clockNow, setClockNow] = useState(Date.now());
@@ -109,16 +112,15 @@ export default function PosApp() {
   const kitchenOrders = useRenJiaStore((state) => state.kitchenOrders);
   const orders = useRenJiaStore((state) => state.orders);
   const stock = useRenJiaStore((state) => state.stock);
-  const courierActive = useRenJiaStore((state) => state.isKurirTokoActive);
-  const toggleCourier = useRenJiaStore((state) => state.toggleCourier);
   const acceptOnlineOrder = useRenJiaStore((state) => state.acceptOnlineOrder);
   const completeKitchenOrder = useRenJiaStore((state) => state.completeKitchenOrder);
   const createWalkInOrder = useRenJiaStore((state) => state.createWalkInOrder);
   const setKitchenOrderStatus = useRenJiaStore((state) => state.setKitchenOrderStatus);
   const setStock = useRenJiaStore((state) => state.setStock);
+  const resetDailyStock = useRenJiaStore((state) => state.resetDailyStock);
 
   const walkInCount = Object.values(walkIn).reduce((sum, qty) => sum + qty, 0);
-  const walkInPricing = calculateOrderPricing(Object.entries(walkIn).map(([id, quantity]) => ({ id, quantity })), "Pickup");
+  const walkInPricing = calculateOrderPricing(Object.entries(walkIn).map(([id, quantity]) => ({ id, quantity })));
   const walkInTotal = walkInPricing.total;
   const cashChange = Math.max(0, cashReceived - walkInTotal);
   const todayOrders = orders.filter((order) => localDateKey(order.paidAt) === localDateKey(Date.now()));
@@ -128,6 +130,17 @@ export default function PosApp() {
   useEffect(() => {
     setWalkIn((current) => clampQuantitiesToStock(stock, current));
   }, [stock]);
+
+  useEffect(() => {
+    if (verificationSeconds === null) return;
+    if (verificationSeconds === 0) {
+      setVerificationSeconds(null);
+      completeWalkInPayment();
+      return;
+    }
+    const timer = window.setTimeout(() => setVerificationSeconds((seconds) => seconds === null ? null : seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [verificationSeconds]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -155,13 +168,25 @@ export default function PosApp() {
     const lines: OrderLine[] = Object.entries(walkIn).map(([id, quantity]) => ({ id, quantity }));
     if (!lines.length) return;
     if (cashierPayment === "Tunai" && cashReceived < walkInTotal) return;
-    if (!createWalkInOrder(lines, cashierPayment)) {
+    setStockError("");
+    setVerificationSeconds(10);
+  }
+
+  function completeWalkInPayment() {
+    const lines: OrderLine[] = Object.entries(walkIn).map(([id, quantity]) => ({ id, quantity }));
+    if (!lines.length || !createWalkInOrder(lines, cashierPayment)) {
       setStockError("Stok berubah atau tidak mencukupi. Perbarui jumlah pesanan sebelum membayar.");
+      setVerificationSeconds(null);
       return;
     }
     setStockError("");
-    setWalkIn({});
     setPaymentModalOpen(false);
+    setPaymentSuccessOpen(true);
+  }
+
+  function finishWalkInSuccess() {
+    setPaymentSuccessOpen(false);
+    setWalkIn({});
     setCashReceived(0);
     setTab("Dapur");
   }
@@ -184,9 +209,7 @@ export default function PosApp() {
     const soldByItem = new Map<string, number>();
     for (const sale of sales) {
       for (const line of sale.lines) {
-        getStockComponents(line.id).forEach((component) => {
-          soldByItem.set(component.id, (soldByItem.get(component.id) ?? 0) + component.quantity * line.quantity);
-        });
+        soldByItem.set(line.id, (soldByItem.get(line.id) ?? 0) + line.quantity);
       }
     }
     const totalSales = sales.reduce((sum, order) => sum + order.total, 0);
@@ -213,13 +236,13 @@ export default function PosApp() {
         ["", "", "Subtotal Produk (Rp)", "", "", sale.pricing.subtotal],
         ["", "", "Diskon Bundling (Rp)", "", "", -sale.pricing.discount],
         ["", "", "Pajak Pembelian 10% (Rp)", "", "", sale.pricing.tax],
-        ["", "", "Ongkos Kirim (Rp)", "", "", sale.pricing.deliveryFee],
+        ["", "", "Pengambilan di Outlet", "", "", "Gratis"],
         ["", "", "Total Pembayaran (Rp)", "", "", sale.total],
         [],
       );
     }
     rows.push([], ["Total Omzet Hari Ini (Rp)", totalSales], ["Total Transaksi Hari Ini", sales.length], [], ["REKONSILIASI STOK"], ["Menu", "Stok Awal (estimasi)", "Terjual Hari Ini", "Stok Akhir"]);
-    for (const item of menuItems) {
+    for (const item of catalogItems) {
       const sold = soldByItem.get(item.id) ?? 0;
       const remaining = stock[item.id] ?? 0;
       rows.push([item.name, remaining + sold, sold, remaining]);
@@ -243,8 +266,6 @@ export default function PosApp() {
           <a href="/" className="rounded-full border border-white/30 px-3 py-1.5 text-[10px] font-bold text-white">Customer ↗</a>
         </div>
         <div className="mt-4 flex items-center justify-between rounded-xl bg-[#651012] px-3 py-2.5">
-          <div className="flex items-center gap-2"><Truck size={16} className={courierActive ? "text-[#7bd48c]" : "text-white/60"} /><span className="text-xs font-bold">Kurir Toko: <span className={courierActive ? "text-[#8fe39e]" : "text-white/60"}>{courierActive ? "ON" : "OFF"}</span></span></div>
-          <button onClick={toggleCourier} className={`relative h-6 w-11 rounded-full transition ${courierActive ? "bg-active" : "bg-white/25"}`} aria-label="Toggle Kurir Toko"><span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${courierActive ? "left-6" : "left-1"}`} /></button>
         </div>
         <nav className="mt-4 hidden items-center gap-2 lg:flex">
           {tabs.map(({ name, icon: Icon }) => <button key={name} onClick={() => setTab(name)} className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ${tab === name ? "bg-white/15 text-gold" : "text-white/80 hover:bg-white/10"}`}><Icon size={17} />{name}</button>)}
@@ -256,20 +277,21 @@ export default function PosApp() {
         ? "mx-auto flex-1 w-full max-w-full overflow-x-hidden px-4 pt-4 pb-32 space-y-4 lg:max-w-7xl lg:px-8 lg:pb-12 lg:pt-8"
         : "mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-4 lg:px-8 lg:pb-12 lg:pt-8"}>
         {tab === "Kasir" && <>
-          <div className="mb-4 flex items-center justify-between"><div><h1 className="text-base font-extrabold">Kasir • Pesanan Langsung</h1><p className="mt-1 text-[10px] text-muted">Pilih menu untuk pesanan pelanggan di tempat</p></div><span className="rounded-full bg-[#f1e7d8] px-3 py-1.5 text-[10px] font-bold text-maroon">Makan di tempat / Bawa pulang</span></div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-base font-extrabold">Kasir • Pesanan Langsung</h1><p className="mt-1 text-[10px] text-muted">Pilih menu untuk pesanan pelanggan di tempat</p></div><button onClick={resetDailyStock} className="inline-flex items-center gap-1.5 rounded-xl border border-gold bg-white px-3 py-2 text-[10px] font-bold text-maroon"><RotateCcw size={13} />Reset Stok Harian (30)</button></div>
           <div className="hide-scrollbar mb-3 flex gap-2 overflow-x-auto pb-1">{posCategories.map((item) => <button key={item} onClick={() => setCategory(item)} className={`shrink-0 rounded-full border border-gold px-4 py-2 text-[10px] font-semibold ${category === item ? "bg-maroon text-white" : "bg-white text-muted"}`}>{item}</button>)}</div>
           <div className="grid grid-cols-2 gap-3 pb-40 md:grid-cols-3 xl:grid-cols-4 lg:pb-0">{catalogItems.filter((item) => category === "Semua" || item.category === category).map((item) => {
             const available = getCartAvailableStock(stock, walkIn, item.id);
+            const remainingToday = getAvailableStock(stock, item.id);
             return <article key={item.id} className="overflow-hidden rounded-2xl border border-[#eee2d5] bg-card shadow-sm transition hover:-translate-y-1 hover:shadow-md">
-              <div className="relative h-28 md:h-44"><MenuProductImage item={item} sizes="(max-width: 767px) 45vw, 25vw" className="" />{item.badge && <span className="absolute left-2 top-2 rounded-full bg-gold px-2 py-1 text-[9px] font-bold text-maroon">{item.badge}</span>}{available === 0 && <span className="absolute inset-0 grid place-items-center bg-[#2B1E1A]/55 text-xs font-extrabold text-white">Stok Habis</span>}</div>
+              <div className="relative h-28 md:h-44"><ProductVisual product={item} sizes="(max-width: 767px) 45vw, 25vw" />{item.badge && <span className="absolute left-2 top-2 rounded-full bg-gold px-2 py-1 text-[9px] font-bold text-maroon">{item.badge}</span>}{item.isComingSoon ? <div className="absolute inset-0 grid place-items-center bg-[#FAF7F2]/90 p-2 text-center"><div><span className="rounded-full border border-gold bg-maroon px-2 py-1 text-[8px] font-extrabold tracking-wider text-white">COMING SOON</span><div className="mx-auto mt-2 h-1.5 w-16 animate-pulse rounded-full bg-gold/70" /><p className="mt-1 text-[9px] font-bold text-maroon">Segera Hadir</p></div></div> : available === 0 && <span className="absolute inset-0 grid place-items-center bg-[#2B1E1A]/55 text-xs font-extrabold text-white">Stok Habis</span>}</div>
               <div className="p-2.5 sm:p-3">
                 <p className="text-xs font-bold leading-snug">{item.name}</p><p className="mt-1 text-[9px] text-muted">{item.portion}</p>
                 <div className="mt-1 flex flex-wrap items-baseline gap-1.5"><p className="text-[10px] font-bold text-maroon">{formatRupiah(item.price)}</p>{item.normalPrice !== undefined && <del className="text-[9px] text-muted">{formatRupiah(item.normalPrice)}</del>}</div>
                 <div className="mt-2 flex items-center justify-between gap-2">
-                  <span className="min-w-0 text-[9px] text-muted">{item.components ? `Paket • tersedia ${available}` : `Stok ${available} porsi`}</span>
-                  {walkIn[item.id] ? <div className="flex shrink-0 items-center gap-2"><button aria-label={`Kurangi ${item.name}`} onClick={() => setQty(item.id, walkIn[item.id] - 1)} className="grid h-7 w-7 place-items-center rounded-full border border-maroon text-maroon"><Minus size={13} /></button><b className="text-xs">{walkIn[item.id]}</b><button aria-label={`Tambah ${item.name}`} disabled={walkIn[item.id] >= available} onClick={() => setQty(item.id, walkIn[item.id] + 1)} className="grid h-7 w-7 place-items-center rounded-full bg-maroon text-white disabled:opacity-40"><Plus size={13} /></button></div> : <button aria-label={`Tambah ${item.name}`} disabled={available === 0} onClick={() => setQty(item.id, 1)} className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-maroon text-white disabled:opacity-40"><Plus size={14} /></button>}
+                  <span className={`min-w-0 text-[9px] font-semibold ${remainingToday === 0 ? "text-maroon" : remainingToday <= 2 ? "text-[#b34a18]" : "text-muted"}`}>{item.isComingSoon ? "Segera Hadir" : remainingToday === 0 ? "Stok Habis" : remainingToday <= 2 ? `Sisa ${remainingToday} Porsi!` : `Tersedia ${remainingToday}/${DAILY_STOCK_LIMIT} hari ini`}</span>
+                  {item.isComingSoon ? <button type="button" disabled className="rounded-full border border-gold bg-[#fff4d7] px-2 py-1.5 text-[8px] font-bold text-maroon">Segera Hadir</button> : walkIn[item.id] ? <div className="flex shrink-0 items-center gap-2"><button aria-label={`Kurangi ${item.name}`} onClick={() => setQty(item.id, walkIn[item.id] - 1)} className="grid h-7 w-7 place-items-center rounded-full border border-maroon text-maroon"><Minus size={13} /></button><b className="text-xs">{walkIn[item.id]}</b><button aria-label={`Tambah ${item.name}`} disabled={walkIn[item.id] >= available} onClick={() => setQty(item.id, walkIn[item.id] + 1)} className="grid h-7 w-7 place-items-center rounded-full bg-maroon text-white disabled:opacity-40"><Plus size={13} /></button></div> : <button aria-label={`Tambah ${item.name}`} disabled={available === 0} onClick={() => setQty(item.id, 1)} className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-maroon text-white disabled:opacity-40"><Plus size={14} /></button>}
                 </div>
-                <StockControls itemId={item.id} itemName={item.name} stock={stock} onChange={setStock} />
+                <StockControls itemId={item.id} itemName={item.name} stock={stock} onChange={setStock} isComingSoon={item.isComingSoon} />
               </div>
             </article>;
           })}</div>
@@ -283,7 +305,7 @@ export default function PosApp() {
         {tab === "Online" && <>
           <div className="mb-4 flex items-center justify-between"><div><h1 className="text-base font-extrabold">Pesanan Online</h1><p className="mt-1 text-[10px] text-muted">Pesanan masuk dari aplikasi Customer</p></div><span className="rounded-full bg-[#f9e8d2] px-3 py-1.5 text-[10px] font-bold text-maroon">{onlineOrders.length} Baru</span></div>
           {onlineOrders.length > 0 && <p role="status" aria-live="polite" className="mb-3 rounded-xl border border-gold bg-[#fff4d7] px-4 py-3 text-xs font-bold text-maroon"><ClipboardList size={15} className="mr-2 inline" />{onlineOrders.length} pesanan baru masuk dari aplikasi Customer.</p>}
-          {onlineOrders.length === 0 ? <div className="mt-14 rounded-2xl border border-dashed border-[#d8cbb9] bg-card px-6 py-10 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[#f4ece2] text-maroon"><ClipboardList size={23} /></div><p className="mt-3 text-sm font-bold">Belum ada pesanan online</p><p className="mt-1 text-[10px] text-muted">Pesanan pelanggan akan muncul di sini.</p></div> : <div className="space-y-3">{onlineOrders.map((order) => <article key={order.id} className="rounded-2xl border border-[#eee2d5] bg-card p-4 shadow-sm"><div className="flex items-start justify-between"><div><p className="text-sm font-extrabold text-maroon">{order.queue} <span className="ml-1 text-[10px] font-medium text-muted">• Online</span></p><p className="mt-1 text-[10px] text-muted">{order.id} • {order.buyerName ?? "Pelanggan"} • {order.service === "Delivery" ? "Kurir Toko" : "Ambil di Tempat"}</p></div><span className="rounded-full bg-[#fff1d2] px-2 py-1 text-[9px] font-bold text-[#8b6400]">Menunggu</span></div><div className="my-3 border-t border-dashed border-[#e4d8c9]" />{order.lines.map((line) => <p key={line.id} className="py-1 text-xs">{line.quantity}× {itemLabel(line.id)}{line.note && <small className="block pl-4 text-[10px] italic text-muted">Catatan: {line.note}</small>}</p>)}<div className="mt-3 flex items-center justify-between border-t border-[#f0e9df] pt-3"><div><b className="text-sm">{formatRupiah(order.pricing.total)}</b><small className="mt-1 block text-[9px] text-muted">{priceNote(order.pricing)}</small></div><button onClick={() => acceptOnlineOrder(order.id)} className="rounded-xl bg-maroon px-4 py-2.5 text-[11px] font-bold text-white">Terima & Kukus <ChevronRight className="ml-1 inline" size={14} /></button></div></article>)}</div>}
+          {onlineOrders.length === 0 ? <div className="mt-14 rounded-2xl border border-dashed border-[#d8cbb9] bg-card px-6 py-10 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[#f4ece2] text-maroon"><ClipboardList size={23} /></div><p className="mt-3 text-sm font-bold">Belum ada pesanan online</p><p className="mt-1 text-[10px] text-muted">Pesanan pelanggan akan muncul di sini.</p></div> : <div className="space-y-3">{onlineOrders.map((order) => <article key={order.id} className="rounded-2xl border border-[#eee2d5] bg-card p-4 shadow-sm"><div className="flex items-start justify-between"><div><p className="text-sm font-extrabold text-maroon">{order.queue} <span className="ml-1 text-[10px] font-medium text-muted">• Online</span></p><p className="mt-1 text-[10px] text-muted">{order.id} • {order.buyerName ?? "Pelanggan"} • Pick Up di Toko</p></div><span className="rounded-full bg-[#fff1d2] px-2 py-1 text-[9px] font-bold text-[#8b6400]">Menunggu</span></div><div className="my-3 border-t border-dashed border-[#e4d8c9]" />{order.lines.map((line) => <p key={line.id} className="py-1 text-xs">{line.quantity}× {itemLabel(line.id)}{line.note && <small className="block pl-4 text-[10px] italic text-muted">Catatan: {line.note}</small>}</p>)}<div className="mt-3 flex items-center justify-between border-t border-[#f0e9df] pt-3"><div><b className="text-sm">{formatRupiah(order.pricing.total)}</b><small className="mt-1 block text-[9px] text-muted">{priceNote(order.pricing)}</small></div><button onClick={() => acceptOnlineOrder(order.id)} className="rounded-xl bg-maroon px-4 py-2.5 text-[11px] font-bold text-white">Terima & Kukus <ChevronRight className="ml-1 inline" size={14} /></button></div></article>)}</div>}
         </>}
 
         {tab === "Dapur" && <>
@@ -293,9 +315,9 @@ export default function PosApp() {
             <div className="grid gap-3 xl:grid-cols-2">{kitchenOrders.map((order) => {
               const statusLabel = order.status === "ready" ? "Siap Diambil" : order.status === "steaming" ? "Sedang Dikukus" : "Menunggu Kukus";
               const remainingSeconds = Math.max(0, Math.ceil((5000 - (clockNow - (order.steamStartedAt ?? clockNow))) / 1000));
-              const orderPricing = order.pricing ?? calculateOrderPricing(order.lines, order.service);
+              const orderPricing = order.pricing ?? calculateOrderPricing(order.lines);
               return <article key={order.id} className="rounded-2xl border border-[#eee2d5] bg-card p-4 shadow-sm">
-                <div className="flex items-start justify-between gap-3"><div><p className="text-sm font-extrabold text-maroon">{order.label}</p><p className="mt-1 text-[10px] text-muted">{order.buyerName ?? (order.source === "Kasir" ? "Pelanggan Kasir" : "Pelanggan")} • {order.source} • {order.service === "Delivery" ? "Kurir Toko" : "Ambil di Tempat"} • {new Date(order.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</p></div><span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9px] font-bold ${order.status === "ready" ? "bg-[#eaf5e9] text-active" : "bg-[#fff1d2] text-[#8b6400]"}`}><Clock3 size={11} />{statusLabel}</span></div>
+                <div className="flex items-start justify-between gap-3"><div><p className="text-sm font-extrabold text-maroon">{order.label}</p><p className="mt-1 text-[10px] text-muted">{order.buyerName ?? (order.source === "Kasir" ? "Pelanggan Kasir" : "Pelanggan")} • {order.source} • Pick Up di Toko • {new Date(order.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</p></div><span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9px] font-bold ${order.status === "ready" ? "bg-[#eaf5e9] text-active" : "bg-[#fff1d2] text-[#8b6400]"}`}><Clock3 size={11} />{statusLabel}</span></div>
                 <div className="my-3 border-t border-dashed border-[#e4d8c9]" />
                 {order.lines.map((line) => <p key={line.id} className="py-1 text-xs"><b className="mr-2 text-maroon">{line.quantity}×</b>{itemLabel(line.id)}</p>)}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#f0e9df] pt-3"><div><b className="text-sm">{formatRupiah(orderPricing.total)}</b><small className="mt-1 block text-[9px] text-muted">{priceNote(orderPricing)}</small></div>
@@ -310,13 +332,13 @@ export default function PosApp() {
         {tab === "Laporan" && <>
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-base font-extrabold">Laporan Outlet</h1><p className="mt-1 text-[10px] text-muted">Ringkasan operasional hari ini</p></div><button onClick={exportDailyReport} className="inline-flex items-center gap-2 rounded-xl border border-gold bg-white px-3 py-2.5 text-[10px] font-bold text-maroon shadow-sm"><Download size={15} />Ekspor Laporan Harian (CSV)</button></div>
           <section className="rounded-2xl bg-gradient-to-br from-maroon to-[#9b2924] p-5 text-white shadow-soft"><div className="flex items-center gap-2 text-white/75"><CircleDollarSign size={17} /><span className="text-xs">Omzet Hari Ini</span></div><p className="mt-3 text-3xl font-extrabold">{formatRupiah(dailyRevenue)}</p><p className="mt-1 text-[10px] text-white/70">Diperbarui setelah pembayaran dikonfirmasi</p></section>
-          <div className="mt-3 grid grid-cols-2 gap-3"><div className="rounded-xl border border-[#eee2d5] bg-card p-4"><p className="text-[10px] text-muted">Total Transaksi</p><p className="mt-1 text-xl font-extrabold text-maroon">{todayOrders.length}</p></div><div className="rounded-xl border border-[#eee2d5] bg-card p-4"><p className="text-[10px] text-muted">Kurir toko</p><p className={`mt-1 text-xl font-extrabold ${courierActive ? "text-active" : "text-muted"}`}>{courierActive ? "ON" : "OFF"}</p></div></div>
+          <div className="mt-3 grid grid-cols-1 gap-3"><div className="rounded-xl border border-[#eee2d5] bg-card p-4"><p className="text-[10px] text-muted">Total Transaksi</p><p className="mt-1 text-xl font-extrabold text-maroon">{todayOrders.length}</p></div></div>
           <DailySalesChart orders={todayOrders} />
           <section className="mt-5 w-full rounded-2xl border border-[#eee2d5] bg-card p-4">
-            <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-extrabold">Stok Otomatis</h2><span className="text-[10px] text-muted">Stok tersedia per menu</span></div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-extrabold">Stok Otomatis</h2><span className="text-[10px] text-muted">Stok tersedia per menu</span></div><button onClick={resetDailyStock} className="inline-flex items-center gap-1.5 rounded-xl border border-gold bg-white px-3 py-2 text-[10px] font-bold text-maroon"><RotateCcw size={13} />Reset Stok Harian (30)</button></div>
             <div className="grid gap-3 md:grid-cols-2">{catalogItems.map((item) => <div key={item.id} className="min-w-0 border-t border-[#f0e9df] pt-3 first:border-0 md:first:border-t">
               <p className="text-xs font-bold">{item.name}</p>
-              <StockControls itemId={item.id} itemName={item.name} stock={stock} onChange={setStock} />
+              <StockControls itemId={item.id} itemName={item.name} stock={stock} onChange={setStock} isComingSoon={item.isComingSoon} />
             </div>)}</div>
           </section>
           <div className="mt-4 rounded-xl bg-[#f1eadf] p-3 text-[10px] leading-relaxed text-muted"><BarChart3 size={14} className="mr-1 inline text-maroon" />Semua transaksi Kasir dan Customer dihitung setelah pembayaran dikonfirmasi.</div>
@@ -324,16 +346,28 @@ export default function PosApp() {
       </main>
 
       <AnimatePresence>
-        {paymentModalOpen && <motion.div className="fixed inset-0 z-40 flex items-end justify-center bg-[#1c1412]/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(event) => { if (event.target === event.currentTarget) setPaymentModalOpen(false); }}>
+        {paymentModalOpen && <motion.div className="fixed inset-0 z-40 flex items-end justify-center bg-[#1c1412]/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(event) => { if (event.target === event.currentTarget && verificationSeconds === null) setPaymentModalOpen(false); }}>
           <motion.section role="dialog" aria-modal="true" aria-labelledby="cashier-payment-title" className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-[#FAF7F2] p-5 shadow-2xl sm:rounded-3xl" initial={{ y: 36, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 28, opacity: 0 }} transition={{ type: "spring", stiffness: 280, damping: 26 }}>
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#d8cbb9] sm:hidden" />
-            <div className="flex items-start justify-between"><div><h2 id="cashier-payment-title" className="text-lg font-extrabold text-maroon">Konfirmasi Pembayaran Kasir</h2><p className="mt-1 text-xs text-muted">{walkInCount} item • total sudah termasuk pajak</p></div><button aria-label="Tutup" onClick={() => setPaymentModalOpen(false)} className="rounded-full bg-white px-3 py-1 text-sm text-muted">✕</button></div>
+            <div className="flex items-start justify-between"><div><h2 id="cashier-payment-title" className="text-lg font-extrabold text-maroon">{verificationSeconds === null ? "Konfirmasi Pembayaran Kasir" : "Verifikasi Pembayaran (10 Detik)"}</h2><p className="mt-1 text-xs text-muted">{verificationSeconds === null ? `${walkInCount} item • total sudah termasuk pajak` : "Memverifikasi pembayaran masuk..."}</p></div><button aria-label="Tutup" disabled={verificationSeconds !== null} onClick={() => setPaymentModalOpen(false)} className="rounded-full bg-white px-3 py-1 text-sm text-muted disabled:opacity-40">✕</button></div>
+            {verificationSeconds !== null ? <div role="status" aria-live="polite" className="flex min-h-[330px] flex-col items-center justify-center py-8 text-center">
+              <div className="relative grid h-44 w-44 place-items-center">
+                <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full -rotate-90">
+                  <circle cx="50" cy="50" r="42" fill="none" stroke="#eadfce" strokeWidth="5" />
+                  <motion.circle cx="50" cy="50" r="42" fill="none" stroke="#D4AF37" strokeWidth="5" strokeLinecap="round" strokeDasharray="264" initial={false} animate={{ strokeDashoffset: 264 * verificationSeconds / 10 }} transition={{ duration: .8, ease: "linear" }} />
+                </svg>
+                <motion.div animate={{ scale: [1, 1.08, 1], boxShadow: ["0 0 0 0 rgba(212,175,55,.2)", "0 0 0 18px rgba(212,175,55,0)", "0 0 0 0 rgba(212,175,55,.2)"] }} transition={{ duration: 1.6, repeat: Infinity }} className="grid h-24 w-24 place-items-center rounded-full border-2 border-gold bg-maroon text-gold"><CreditCard size={35} /></motion.div>
+                <span className="absolute -bottom-1 grid h-12 w-12 place-items-center rounded-full border-4 border-[#FAF7F2] bg-gold text-lg font-extrabold text-maroon">{verificationSeconds}s</span>
+              </div>
+              <p className="mt-8 text-sm font-bold text-maroon">Memverifikasi pembayaran masuk...</p>
+              <p className="mt-2 text-[10px] text-muted">Mohon tunggu, pembayaran sedang diperiksa.</p>
+            </div> : <>
             <div className="mt-4 rounded-2xl bg-maroon p-4 text-white"><span className="text-xs text-white/75">Total Pembayaran</span><strong className="mt-1 block text-2xl">{formatRupiah(walkInTotal)}</strong><small className="mt-1 block text-[10px] text-white/70">Pajak Pembelian 10%: {formatRupiah(walkInPricing.tax)}</small></div>
             <div className="mt-4 grid grid-cols-3 gap-2">
               {(["QRIS", "Transfer Bank", "Tunai"] as const).map((method) => <button key={method} onClick={() => { setCashierPayment(method); setCashReceived(0); }} className={`rounded-xl border px-2 py-3 text-xs font-bold ${cashierPayment === method ? "border-maroon bg-maroon text-white" : "border-[#e8ddcf] bg-white text-muted"}`}>{method}</button>)}
             </div>
             {cashierPayment === "QRIS" && <div className="mt-4 flex flex-col items-center rounded-2xl border border-[#eee2d5] bg-white p-4 text-center">
-              {!qrisFailed ? <img src="/images/qris-renjia.png" alt="QRIS outlet Ren Jia" onError={() => setQrisFailed(true)} className="h-48 w-48 rounded-xl object-contain" /> :
+              {!qrisFailed ? <img src="/images/qris-renjia.png?v=4" alt="QRIS outlet Ren Jia" onError={() => setQrisFailed(true)} className="h-48 w-48 rounded-xl object-contain" /> :
                 <div className="grid h-48 w-48 place-items-center rounded-xl border border-dashed border-gold bg-[#fffaf0] p-4"><div className="text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-maroon text-gold"><CreditCard size={24} /></div><p className="mt-3 text-xs font-extrabold text-maroon">QRIS Ren Jia</p><p className="mt-1 text-[10px] text-muted">Gambar QRIS belum tersedia</p></div></div>}
               <p className="mt-3 text-[10px] font-bold tracking-wide text-maroon">REN JIA ORDER • BONDOWOSO</p><p className="mt-1 text-xs text-muted">Pindai kode QR outlet, lalu konfirmasi pembayaran.</p>
             </div>}
@@ -342,6 +376,21 @@ export default function PosApp() {
             {stockError && <p role="alert" className="mt-4 rounded-xl border border-[#b34a18]/30 bg-[#fff1e8] px-3 py-2 text-[10px] font-semibold text-[#9a3811]">{stockError}</p>}
             <button onClick={confirmWalkIn} disabled={cashierPayment === "Tunai" && cashReceived < walkInTotal} className="mt-5 w-full rounded-xl bg-maroon px-4 py-3.5 text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-40"><Check className="mr-2 inline" size={17} />Konfirmasi Pembayaran</button>
             <button onClick={() => setPaymentModalOpen(false)} className="mt-2 w-full rounded-xl border border-gold bg-white px-4 py-3 text-xs font-bold text-maroon">Kembali ke Kasir</button>
+            </>}
+          </motion.section>
+        </motion.div>}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {paymentSuccessOpen && <motion.div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.section role="dialog" aria-modal="true" aria-labelledby="pos-payment-success-title" initial={{ opacity: 0, y: 24, scale: .94 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: .97 }} transition={{ type: "spring", damping: 24, stiffness: 260 }} className="relative w-full max-w-md overflow-hidden rounded-3xl border-2 border-gold bg-[#FAF7F2] p-7 text-center shadow-2xl">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+              {Array.from({ length: 18 }, (_, index) => <motion.i key={index} className="absolute top-0 h-2 w-1.5 rounded-sm bg-gold" style={{ left: `${(index * 37) % 100}%` }} animate={{ y: [0, 360], opacity: [0, .8, 0], rotate: [0, 160 + index * 12] }} transition={{ duration: 2.8 + index % 4 * .35, repeat: Infinity, delay: index * .12, ease: "easeOut" }} />)}
+            </div>
+            <motion.div animate={{ scale: [1, 1.07, 1] }} transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }} className="relative mx-auto grid h-24 w-24 place-items-center rounded-full border-4 border-gold bg-[#fff4d7] text-maroon shadow-lg"><Check size={48} strokeWidth={3} /></motion.div>
+            <h2 id="pos-payment-success-title" className="relative mt-5 text-xl font-extrabold text-maroon">Pembayaran Berhasil Dilakukan</h2>
+            <p className="relative mt-2 text-xs text-muted">Pesanan berhasil dicatat dan stok telah diperbarui.</p>
+            <button onClick={finishWalkInSuccess} className="relative mt-6 w-full rounded-xl bg-maroon py-3.5 text-sm font-extrabold text-white shadow-md">Selesai &amp; Kirim ke Dapur</button>
           </motion.section>
         </motion.div>}
       </AnimatePresence>
